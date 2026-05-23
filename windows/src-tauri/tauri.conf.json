@@ -1,0 +1,46 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "TrimShot",
+  "version": "0.1.0",
+  "identifier": "com.trimshot.app",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:1420",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "TrimShot",
+        "width": 1320,
+        "height": 860,
+        "minWidth": 1000,
+        "minHeight": 660,
+        "resizable": true,
+        "center": true,
+        "dragDropEnabled": true
+      }
+    ],
+    "security": {
+      "csp": null,
+      "assetProtocol": {
+        "enable": false
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["msi", "nsis"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "copyright": "© 2026 TrimShot",
+    "category": "Utility",
+    "shortDescription": "图片留白裁剪工具",
+    "longDescription": "TrimShot — 把图片周围多余的纯色或透明留白快速、可视、可微调地裁掉。"
+  }
+}

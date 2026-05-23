@@ -1,0 +1,803 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>TrimShot · 线框图探索</title>
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Kalam:wght@400;700&family=Architects+Daughter&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<!-- shared SVG filters: a "rough edge" filter and a darker variant -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <filter id="rough" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.022" numOctaves="2" seed="3"/>
+      <feDisplacementMap in="SourceGraphic" scale="var(--rough-scale,2)"/>
+    </filter>
+    <filter id="rough-soft" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="7"/>
+      <feDisplacementMap in="SourceGraphic" scale="1.2"/>
+    </filter>
+    <pattern id="checker" width="14" height="14" patternUnits="userSpaceOnUse">
+      <rect width="14" height="14" fill="#eee"/>
+      <rect width="7" height="7" fill="#cfcac0"/>
+      <rect x="7" y="7" width="7" height="7" fill="#cfcac0"/>
+    </pattern>
+    <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#1a1714" stroke-width="1" opacity="0.18"/>
+    </pattern>
+  </defs>
+</svg>
+
+<header class="app-header">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">✂︎</span>
+    <h1>TrimShot · 线框图探索</h1>
+    <span class="brand-sub">v0 · wireframes</span>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="win-a" class="tab active">Windows · A</button>
+    <button role="tab" data-tab="win-b" class="tab">Windows · B</button>
+    <button role="tab" data-tab="and-a" class="tab">Android · A</button>
+    <button role="tab" data-tab="and-b" class="tab">Android · B</button>
+    <button role="tab" data-tab="states" class="tab">状态合集</button>
+  </nav>
+  <div class="tweaks">
+    <label class="tweak">
+      <span>潦草度</span>
+      <input type="range" id="roughness" min="0" max="4" step="0.1" value="1.6"/>
+    </label>
+    <label class="tweak">
+      <span>注释</span>
+      <input type="checkbox" id="show-anno" checked />
+    </label>
+  </div>
+</header>
+
+<main class="stage">
+
+<!-- ============================================================= -->
+<!-- TAB 1 — WINDOWS · A : classic 3-column                         -->
+<!-- ============================================================= -->
+<section class="panel active" data-tab="win-a">
+  <div class="panel-intro">
+    <h2>Windows · 方案 A — 经典三栏</h2>
+    <p>对齐设计需求文档第 2.1 节。<b>左队列 · 中编辑 · 右预览+参数</b>。底栏放批量主操作。结构最稳，老用户一眼上手，参数密度高。</p>
+  </div>
+
+  <div class="frame-row">
+    <!-- WIN FRAME -->
+    <div class="win-window" style="width:1180px">
+      <div class="win-titlebar">
+        <span class="win-title">TrimShot</span>
+        <div class="win-controls"><span>—</span><span>▢</span><span>×</span></div>
+      </div>
+      <div class="win-topbar">
+        <div class="brand-mini"><span class="logo-mini">✂︎</span> TrimShot</div>
+        <div class="topbar-actions">
+          <span class="pill">☀︎/☾ 主题</span>
+          <span class="pill">⚙ 设置</span>
+        </div>
+      </div>
+
+      <div class="win-body three-col">
+        <!-- LEFT: file queue -->
+        <aside class="col col-left">
+          <div class="col-head">
+            <span class="h-label">文件队列 (12)</span>
+            <div class="mini-actions"><span>全选</span><span>清空</span><span>＋ 添加</span></div>
+          </div>
+          <div class="queue">
+            <div class="queue-card selected">
+              <div class="thumb">
+                <svg viewBox="0 0 56 42" width="56" height="42"><rect width="56" height="42" fill="url(#hatch)"/></svg>
+              </div>
+              <div class="meta">
+                <div class="fname">meme_001.png</div>
+                <div class="dims">1024 × 768</div>
+              </div>
+              <span class="badge dot ready">●</span>
+            </div>
+            <div class="queue-card">
+              <div class="thumb"><svg viewBox="0 0 56 42" width="56" height="42"><rect width="56" height="42" fill="url(#hatch)"/></svg></div>
+              <div class="meta"><div class="fname">screenshot_…_long_name.jpg</div><div class="dims">1920 × 1080</div></div>
+              <span class="badge dot pending">○</span>
+            </div>
+            <div class="queue-card">
+              <div class="thumb"><svg viewBox="0 0 56 42" width="56" height="42"><rect width="56" height="42" fill="url(#hatch)"/></svg></div>
+              <div class="meta"><div class="fname">icon_set_03.png</div><div class="dims">512 × 512</div></div>
+              <span class="badge dot done">✓</span>
+            </div>
+            <div class="queue-card">
+              <div class="thumb"><svg viewBox="0 0 56 42" width="56" height="42"><rect width="56" height="42" fill="url(#hatch)"/></svg></div>
+              <div class="meta"><div class="fname">avatar.webp</div><div class="dims">800 × 800</div></div>
+              <span class="badge dot err">!</span>
+            </div>
+            <div class="queue-card">
+              <div class="thumb"><svg viewBox="0 0 56 42" width="56" height="42"><rect width="56" height="42" fill="url(#hatch)"/></svg></div>
+              <div class="meta"><div class="fname">logo_dark.png</div><div class="dims">1200 × 400</div></div>
+              <span class="badge dot pending">○</span>
+            </div>
+            <div class="queue-card faded">
+              <div class="thumb"><svg viewBox="0 0 56 42" width="56" height="42"><rect width="56" height="42" fill="url(#hatch)"/></svg></div>
+              <div class="meta"><div class="fname">photo_2024_…</div><div class="dims">3000 × 2000</div></div>
+              <span class="badge dot pending">○</span>
+            </div>
+          </div>
+        </aside>
+
+        <!-- CENTER: editor -->
+        <section class="col col-center">
+          <div class="editor-toolbar">
+            <div class="seg">
+              <span class="seg-btn active">纯色裁剪</span>
+              <span class="seg-btn">智能识别</span>
+            </div>
+            <span class="tool-btn">↻ 重新检测</span>
+            <span class="tool-btn">🎨 拾取背景</span>
+            <span class="slider-inline">
+              <span class="lbl">容差</span>
+              <span class="track"><span class="thumb-dot" style="left:42%"></span></span>
+              <span class="val">28</span>
+            </span>
+            <span class="slider-inline">
+              <span class="lbl">外扩</span>
+              <span class="track"><span class="thumb-dot" style="left:20%"></span></span>
+              <span class="val">4 px</span>
+            </span>
+          </div>
+
+          <div class="editor-canvas">
+            <!-- big image with red crop frame & dim mask -->
+            <svg viewBox="0 0 560 360" class="canvas-svg" preserveAspectRatio="xMidYMid meet">
+              <rect x="0" y="0" width="560" height="360" fill="url(#hatch)"/>
+              <text x="280" y="186" text-anchor="middle" class="placeholder-text">原始图片预览</text>
+              <!-- dim overlay outside crop -->
+              <mask id="cropMask">
+                <rect width="560" height="360" fill="white"/>
+                <rect x="90" y="60" width="380" height="240" fill="black"/>
+              </mask>
+              <rect width="560" height="360" fill="#000" opacity="0.45" mask="url(#cropMask)"/>
+              <!-- crop frame -->
+              <rect x="90" y="60" width="380" height="240" fill="none" stroke="#E53935" stroke-width="2" stroke-dasharray="6 4"/>
+              <!-- 8 handles -->
+              <g class="handles">
+                <circle cx="90" cy="60" r="5"/><circle cx="280" cy="60" r="5"/><circle cx="470" cy="60" r="5"/>
+                <circle cx="90" cy="180" r="5"/><circle cx="470" cy="180" r="5"/>
+                <circle cx="90" cy="300" r="5"/><circle cx="280" cy="300" r="5"/><circle cx="470" cy="300" r="5"/>
+              </g>
+              <!-- crop dims label -->
+              <g transform="translate(280 314)">
+                <rect x="-44" y="0" width="88" height="18" rx="3" fill="#1a1714"/>
+                <text x="0" y="13" text-anchor="middle" class="dim-label">380 × 240</text>
+              </g>
+            </svg>
+            <div class="zoom-controls">
+              <span>− 100% +</span><span>⤢ 适应</span>
+            </div>
+          </div>
+          <div class="editor-foot">
+            <span>裁剪坐标 (90, 60) → (470, 300)</span>
+            <span>输出 380 × 240 px</span>
+          </div>
+        </section>
+
+        <!-- RIGHT: preview + params -->
+        <aside class="col col-right">
+          <div class="col-head">
+            <span class="h-label">导出预览</span>
+            <span class="mini-link">↗ 放大</span>
+          </div>
+          <div class="preview-box">
+            <svg viewBox="0 0 220 150" width="100%" height="160">
+              <rect width="220" height="150" fill="url(#checker)"/>
+              <rect x="40" y="30" width="140" height="90" fill="url(#hatch)"/>
+              <text x="110" y="80" text-anchor="middle" class="placeholder-text small">裁剪后实时效果</text>
+            </svg>
+          </div>
+
+          <div class="params">
+            <div class="params-head">
+              <span>参数</span><span class="chev">▾</span>
+            </div>
+            <div class="param-row">
+              <span class="p-label">格式</span>
+              <span class="seg small"><span class="seg-btn active">PNG</span><span class="seg-btn">JPG</span><span class="seg-btn">WebP</span></span>
+            </div>
+            <div class="param-row">
+              <span class="p-label">命名</span>
+              <span class="input-mock">{name}_trimmed</span>
+            </div>
+            <div class="param-row">
+              <span class="p-label">输出目录</span>
+              <span class="input-mock">同源 / TrimShot ⤴</span>
+            </div>
+            <div class="param-row">
+              <span class="p-label">JPG 背景</span>
+              <span class="swatch-row"><span class="sw" style="background:#fff;border:1px solid #ccc"></span><span class="sw" style="background:#000"></span><span class="sw" style="background:#f5f1e8"></span><span class="sw plus">+</span></span>
+            </div>
+            <button class="apply-all">应用到全部 ⤓</button>
+          </div>
+        </aside>
+      </div>
+
+      <div class="win-footer">
+        <div class="foot-left">
+          <span class="tool-btn">⚡ 全部自动裁</span>
+          <span class="tool-btn">↺ 全部重置</span>
+        </div>
+        <div class="foot-mid">
+          <span class="progress-line"><span style="width:42%"></span></span>
+          <span class="progress-text">5 / 12 已就绪</span>
+        </div>
+        <div class="foot-right">
+          <span class="btn ghost">导出当前</span>
+          <span class="btn primary">导出全部 ⤓</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- annotations cluster -->
+    <div class="annotations">
+      <div class="anno" style="top:120px;left:-30px">
+        <span class="anno-text">自定义标题栏；保留系统级最小/最大/关闭。<br/>主题切换跟随系统。</span>
+        <svg class="arrow" viewBox="0 0 80 40"><path d="M 0 30 Q 30 10 70 8" fill="none" stroke="#1a1714" stroke-width="1.5"/><path d="M 65 4 L 72 8 L 66 14" fill="none" stroke="#1a1714" stroke-width="1.5"/></svg>
+      </div>
+      <div class="anno" style="top:320px;left:-50px">
+        <span class="anno-text">队列卡片：缩略图+文件名+尺寸+状态点。<br/>● 已就绪 ○ 待处理 ✓ 已导出 ! 出错<br/>hover 出现 × 删除按钮。</span>
+        <svg class="arrow" viewBox="0 0 80 40"><path d="M 0 20 Q 40 10 75 22" fill="none" stroke="#1a1714" stroke-width="1.5"/><path d="M 70 16 L 76 22 L 69 28" fill="none" stroke="#1a1714" stroke-width="1.5"/></svg>
+      </div>
+      <div class="anno" style="top:160px;right:-40px">
+        <span class="anno-text">参数面板可整面折叠。<br/>窄宽度时收进右侧抽屉。</span>
+        <svg class="arrow flipx" viewBox="0 0 80 40"><path d="M 0 20 Q 40 10 75 22" fill="none" stroke="#1a1714" stroke-width="1.5"/><path d="M 70 16 L 76 22 L 69 28" fill="none" stroke="#1a1714" stroke-width="1.5"/></svg>
+      </div>
+      <div class="anno" style="top:520px;left:-20px">
+        <span class="anno-text">底栏=批量操作主舞台。<br/>「导出全部」是页面唯一主色 CTA。</span>
+        <svg class="arrow" viewBox="0 0 80 40"><path d="M 0 10 Q 30 30 70 28" fill="none" stroke="#1a1714" stroke-width="1.5"/><path d="M 64 22 L 72 28 L 65 34" fill="none" stroke="#1a1714" stroke-width="1.5"/></svg>
+      </div>
+      <div class="anno" style="top:380px;right:-30px">
+        <span class="anno-text">透明背景用棋盘格示意。<br/>实时联动红框，松手即更新。</span>
+        <svg class="arrow flipx" viewBox="0 0 80 40"><path d="M 0 20 Q 40 30 75 18" fill="none" stroke="#1a1714" stroke-width="1.5"/><path d="M 70 24 L 76 18 L 69 12" fill="none" stroke="#1a1714" stroke-width="1.5"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <span><span class="lg-sw red"></span>红色裁剪框 — 产品标志性视觉</span>
+    <span><span class="lg-sw mask"></span>框外压暗遮罩 (~45%)</span>
+    <span><span class="lg-sw checker"></span>透明背景棋盘格</span>
+    <span><span class="lg-sw hatch"></span>占位影像（实际为用户图片）</span>
+  </div>
+</section>
+
+<!-- ============================================================= -->
+<!-- TAB 2 — WINDOWS · B : focus mode + bottom filmstrip            -->
+<!-- ============================================================= -->
+<section class="panel" data-tab="win-b">
+  <div class="panel-intro">
+    <h2>Windows · 方案 B — 编辑优先 · 底部胶卷</h2>
+    <p>把<b>编辑画布</b>放到最大；文件队列改成横向胶卷条置底，预览+参数合并为右侧浮动抽屉（可一键收起）。适合精修一两张时心无旁骛。</p>
+  </div>
+
+  <div class="frame-row">
+    <div class="win-window" style="width:1180px">
+      <div class="win-titlebar dark">
+        <span class="win-title">TrimShot — meme_001.png</span>
+        <div class="win-controls"><span>—</span><span>▢</span><span>×</span></div>
+      </div>
+
+      <div class="win-topbar slim">
+        <div class="brand-mini"><span class="logo-mini">✂︎</span> TrimShot</div>
+        <div class="seg compact">
+          <span class="seg-btn active">纯色</span><span class="seg-btn">智能</span>
+        </div>
+        <span class="tool-btn">↻ 重检测</span>
+        <span class="tool-btn">🎨 拾取</span>
+        <span class="slider-inline">
+          <span class="lbl">容差</span><span class="track"><span class="thumb-dot" style="left:38%"></span></span><span class="val">24</span>
+        </span>
+        <span class="slider-inline">
+          <span class="lbl">外扩</span><span class="track"><span class="thumb-dot" style="left:14%"></span></span><span class="val">2px</span>
+        </span>
+        <span class="spacer"></span>
+        <span class="pill">☾ 主题</span>
+        <span class="btn primary small">导出全部 (12)</span>
+      </div>
+
+      <div class="win-body focus-layout">
+        <section class="big-canvas">
+          <svg viewBox="0 0 800 460" preserveAspectRatio="xMidYMid meet" class="canvas-svg big">
+            <rect width="800" height="460" fill="url(#hatch)"/>
+            <text x="400" y="240" text-anchor="middle" class="placeholder-text big">编辑画布（最大化）</text>
+            <mask id="cropMaskB"><rect width="800" height="460" fill="white"/><rect x="140" y="80" width="520" height="300" fill="black"/></mask>
+            <rect width="800" height="460" fill="#000" opacity="0.5" mask="url(#cropMaskB)"/>
+            <rect x="140" y="80" width="520" height="300" fill="none" stroke="#E53935" stroke-width="2.2" stroke-dasharray="6 4"/>
+            <g class="handles">
+              <rect x="135" y="75" width="10" height="10"/><rect x="395" y="75" width="10" height="10"/><rect x="655" y="75" width="10" height="10"/>
+              <rect x="135" y="225" width="10" height="10"/><rect x="655" y="225" width="10" height="10"/>
+              <rect x="135" y="375" width="10" height="10"/><rect x="395" y="375" width="10" height="10"/><rect x="655" y="375" width="10" height="10"/>
+            </g>
+            <g transform="translate(400 396)">
+              <rect x="-50" y="0" width="100" height="20" rx="3" fill="#1a1714"/>
+              <text x="0" y="14" text-anchor="middle" class="dim-label">520 × 300</text>
+            </g>
+          </svg>
+          <div class="float-zoom">− 76% +</div>
+        </section>
+
+        <!-- floating right drawer -->
+        <aside class="float-drawer">
+          <div class="drawer-tabs">
+            <span class="dt active">预览</span><span class="dt">输出</span><span class="dt">高级</span>
+            <span class="dt-collapse">»</span>
+          </div>
+          <div class="preview-box small">
+            <svg viewBox="0 0 220 130" width="100%" height="130">
+              <rect width="220" height="130" fill="url(#checker)"/>
+              <rect x="40" y="22" width="140" height="86" fill="url(#hatch)"/>
+            </svg>
+          </div>
+          <div class="param-row tight"><span class="p-label">格式</span><span class="seg small"><span class="seg-btn active">PNG</span><span class="seg-btn">JPG</span><span class="seg-btn">WebP</span></span></div>
+          <div class="param-row tight"><span class="p-label">命名</span><span class="input-mock">{name}_trimmed</span></div>
+          <div class="param-row tight"><span class="p-label">输出</span><span class="input-mock">…/TrimShot ⤴</span></div>
+          <button class="apply-all">应用到全部</button>
+        </aside>
+      </div>
+
+      <!-- bottom filmstrip -->
+      <div class="filmstrip">
+        <span class="film-action">＋</span>
+        <div class="film-thumb selected">
+          <svg viewBox="0 0 60 44" width="60" height="44"><rect width="60" height="44" fill="url(#hatch)"/></svg>
+          <span class="film-status ready"></span>
+        </div>
+        <div class="film-thumb"><svg viewBox="0 0 60 44" width="60" height="44"><rect width="60" height="44" fill="url(#hatch)"/></svg><span class="film-status pending"></span></div>
+        <div class="film-thumb"><svg viewBox="0 0 60 44" width="60" height="44"><rect width="60" height="44" fill="url(#hatch)"/></svg><span class="film-status done"></span></div>
+        <div class="film-thumb"><svg viewBox="0 0 60 44" width="60" height="44"><rect width="60" height="44" fill="url(#hatch)"/></svg><span class="film-status err"></span></div>
+        <div class="film-thumb"><svg viewBox="0 0 60 44" width="60" height="44"><rect width="60" height="44" fill="url(#hatch)"/></svg><span class="film-status pending"></span></div>
+        <div class="film-thumb"><svg viewBox="0 0 60 44" width="60" height="44"><rect width="60" height="44" fill="url(#hatch)"/></svg><span class="film-status pending"></span></div>
+        <div class="film-thumb"><svg viewBox="0 0 60 44" width="60" height="44"><rect width="60" height="44" fill="url(#hatch)"/></svg><span class="film-status pending"></span></div>
+        <div class="film-thumb"><svg viewBox="0 0 60 44" width="60" height="44"><rect width="60" height="44" fill="url(#hatch)"/></svg><span class="film-status pending"></span></div>
+        <div class="film-thumb"><svg viewBox="0 0 60 44" width="60" height="44"><rect width="60" height="44" fill="url(#hatch)"/></svg><span class="film-status pending"></span></div>
+        <div class="film-thumb"><svg viewBox="0 0 60 44" width="60" height="44"><rect width="60" height="44" fill="url(#hatch)"/></svg><span class="film-status pending"></span></div>
+        <div class="film-thumb faded"><svg viewBox="0 0 60 44" width="60" height="44"><rect width="60" height="44" fill="url(#hatch)"/></svg><span class="film-status pending"></span></div>
+        <div class="film-progress">
+          <span class="progress-line"><span style="width:42%"></span></span>
+          <span>5/12</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="annotations">
+      <div class="anno" style="top:80px;left:-30px">
+        <span class="anno-text">把工具栏 + 参数压缩到<b>顶部一行</b>，<br/>主 CTA 常驻右上角。</span>
+        <svg class="arrow" viewBox="0 0 80 40"><path d="M 0 30 Q 30 10 70 8" fill="none" stroke="#1a1714" stroke-width="1.5"/><path d="M 65 4 L 72 8 L 66 14" fill="none" stroke="#1a1714" stroke-width="1.5"/></svg>
+      </div>
+      <div class="anno" style="top:260px;right:-30px">
+        <span class="anno-text">右侧浮动抽屉，<br/>点 » 可整体收起 → 编辑区独占全屏。</span>
+        <svg class="arrow flipx" viewBox="0 0 80 40"><path d="M 0 20 Q 40 10 75 22" fill="none" stroke="#1a1714" stroke-width="1.5"/><path d="M 70 16 L 76 22 L 69 28" fill="none" stroke="#1a1714" stroke-width="1.5"/></svg>
+      </div>
+      <div class="anno" style="top:540px;left:-50px">
+        <span class="anno-text">横向胶卷条 = 文件队列。<br/>左右键 / 滑动切换；当前张高亮。<br/>状态点直接画在缩略图角上。</span>
+        <svg class="arrow" viewBox="0 0 80 40"><path d="M 0 10 Q 30 30 70 28" fill="none" stroke="#1a1714" stroke-width="1.5"/><path d="M 64 22 L 72 28 L 65 34" fill="none" stroke="#1a1714" stroke-width="1.5"/></svg>
+      </div>
+      <div class="anno" style="top:560px;right:-30px">
+        <span class="anno-text">底部进度条嵌在胶卷条上，<br/>不再单独开底栏，节省高度。</span>
+        <svg class="arrow flipx" viewBox="0 0 80 40"><path d="M 0 10 Q 30 30 70 28" fill="none" stroke="#1a1714" stroke-width="1.5"/><path d="M 64 22 L 72 28 L 65 34" fill="none" stroke="#1a1714" stroke-width="1.5"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <div class="compare">
+    <h3>方案 A vs B</h3>
+    <table>
+      <tr><th></th><th>A · 经典三栏</th><th>B · 编辑优先</th></tr>
+      <tr><td>文件队列</td><td>左侧固定列表</td><td>底部横向胶卷</td></tr>
+      <tr><td>参数面板</td><td>右侧常驻可折叠</td><td>浮动抽屉可整收</td></tr>
+      <tr><td>编辑区占比</td><td>~50%</td><td>~75%</td></tr>
+      <tr><td>批量心智</td><td>队列可见性强</td><td>需横向滚动浏览</td></tr>
+      <tr><td>适合人群</td><td>批量处理 / 老用户</td><td>精修单张 / 摄影感</td></tr>
+    </table>
+  </div>
+</section>
+
+<!-- ============================================================= -->
+<!-- TAB 3 — ANDROID · A : list + edit screen + bottom sheet        -->
+<!-- ============================================================= -->
+<section class="panel" data-tab="and-a">
+  <div class="panel-intro">
+    <h2>Android · 方案 A — 网格列表 + 编辑屏 · 底部 Sheet</h2>
+    <p>Material 3 标准结构。主屏=网格队列 + FAB；点缩略图进入精修屏；参数靠<b>可上拉 Bottom Sheet</b>承载，编辑区始终占据视野上半。</p>
+  </div>
+
+  <div class="phones-row">
+    <!-- PHONE 1: list -->
+    <div class="phone-wrap">
+      <div class="phone-label">① 主屏 · 队列</div>
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="phone-screen">
+          <div class="status-bar"><span>9:41</span><span class="sb-right">●●●  ▮ 88%</span></div>
+          <div class="and-appbar">
+            <span class="hamb">≡</span>
+            <span class="ab-title">TrimShot</span>
+            <span class="ab-actions">⌕  ☾  ⋮</span>
+          </div>
+          <div class="and-grid">
+            <div class="cell sel"><svg viewBox="0 0 60 60"><rect width="60" height="60" fill="url(#hatch)"/></svg><span class="chk">✓</span><span class="g-status ready"></span></div>
+            <div class="cell"><svg viewBox="0 0 60 60"><rect width="60" height="60" fill="url(#hatch)"/></svg><span class="g-status pending"></span></div>
+            <div class="cell sel"><svg viewBox="0 0 60 60"><rect width="60" height="60" fill="url(#hatch)"/></svg><span class="chk">✓</span><span class="g-status done"></span></div>
+            <div class="cell"><svg viewBox="0 0 60 60"><rect width="60" height="60" fill="url(#hatch)"/></svg><span class="g-status pending"></span></div>
+            <div class="cell"><svg viewBox="0 0 60 60"><rect width="60" height="60" fill="url(#hatch)"/></svg><span class="g-status pending"></span></div>
+            <div class="cell"><svg viewBox="0 0 60 60"><rect width="60" height="60" fill="url(#hatch)"/></svg><span class="g-status err"></span></div>
+            <div class="cell"><svg viewBox="0 0 60 60"><rect width="60" height="60" fill="url(#hatch)"/></svg><span class="g-status pending"></span></div>
+            <div class="cell"><svg viewBox="0 0 60 60"><rect width="60" height="60" fill="url(#hatch)"/></svg><span class="g-status pending"></span></div>
+            <div class="cell"><svg viewBox="0 0 60 60"><rect width="60" height="60" fill="url(#hatch)"/></svg><span class="g-status pending"></span></div>
+            <div class="cell"><svg viewBox="0 0 60 60"><rect width="60" height="60" fill="url(#hatch)"/></svg><span class="g-status pending"></span></div>
+            <div class="cell"><svg viewBox="0 0 60 60"><rect width="60" height="60" fill="url(#hatch)"/></svg><span class="g-status pending"></span></div>
+            <div class="cell"><svg viewBox="0 0 60 60"><rect width="60" height="60" fill="url(#hatch)"/></svg><span class="g-status pending"></span></div>
+          </div>
+          <div class="multi-bar">已选 2 张 · <span>全选</span> · <span>移除</span></div>
+          <div class="fab">＋</div>
+          <div class="and-cta">批量自动裁剪并导出</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PHONE 2: editor with sheet collapsed -->
+    <div class="phone-wrap">
+      <div class="phone-label">② 编辑屏 · Sheet 收起</div>
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="phone-screen">
+          <div class="status-bar"><span>9:41</span><span class="sb-right">●●●  ▮ 88%</span></div>
+          <div class="and-appbar">
+            <span class="hamb">←</span>
+            <span class="ab-title small">meme_001.png</span>
+            <span class="ab-actions">↻ ⋮</span>
+          </div>
+          <div class="and-editor">
+            <svg viewBox="0 0 240 280" preserveAspectRatio="xMidYMid meet">
+              <rect width="240" height="280" fill="url(#hatch)"/>
+              <mask id="cropMaskAnd1"><rect width="240" height="280" fill="white"/><rect x="30" y="50" width="180" height="180" fill="black"/></mask>
+              <rect width="240" height="280" fill="#000" opacity="0.45" mask="url(#cropMaskAnd1)"/>
+              <rect x="30" y="50" width="180" height="180" fill="none" stroke="#E53935" stroke-width="2" stroke-dasharray="6 4"/>
+              <g class="handles touch">
+                <circle cx="30" cy="50" r="7"/><circle cx="120" cy="50" r="7"/><circle cx="210" cy="50" r="7"/>
+                <circle cx="30" cy="140" r="7"/><circle cx="210" cy="140" r="7"/>
+                <circle cx="30" cy="230" r="7"/><circle cx="120" cy="230" r="7"/><circle cx="210" cy="230" r="7"/>
+              </g>
+            </svg>
+          </div>
+          <div class="sheet collapsed">
+            <div class="grab"></div>
+            <div class="seg compact"><span class="seg-btn active">纯色</span><span class="seg-btn">智能</span></div>
+            <div class="sheet-row">容差 ▮▮▮▮▭▭▭▭  外扩 ▮▭▭▭▭</div>
+            <div class="sheet-cta">导出此张 →</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PHONE 3: editor with sheet expanded -->
+    <div class="phone-wrap">
+      <div class="phone-label">③ 编辑屏 · Sheet 展开</div>
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="phone-screen">
+          <div class="status-bar"><span>9:41</span><span class="sb-right">●●●  ▮ 88%</span></div>
+          <div class="and-appbar">
+            <span class="hamb">←</span>
+            <span class="ab-title small">meme_001.png</span>
+            <span class="ab-actions">↻ ⋮</span>
+          </div>
+          <div class="and-editor short">
+            <svg viewBox="0 0 240 160" preserveAspectRatio="xMidYMid meet">
+              <rect width="240" height="160" fill="url(#hatch)"/>
+              <mask id="cropMaskAnd2"><rect width="240" height="160" fill="white"/><rect x="30" y="20" width="180" height="120" fill="black"/></mask>
+              <rect width="240" height="160" fill="#000" opacity="0.45" mask="url(#cropMaskAnd2)"/>
+              <rect x="30" y="20" width="180" height="120" fill="none" stroke="#E53935" stroke-width="2" stroke-dasharray="6 4"/>
+            </svg>
+          </div>
+          <div class="sheet expanded">
+            <div class="grab"></div>
+            <div class="sheet-section">
+              <span class="s-label">模式</span>
+              <div class="seg"><span class="seg-btn active">纯色裁剪</span><span class="seg-btn">智能识别</span></div>
+            </div>
+            <div class="sheet-section">
+              <span class="s-label">容差</span>
+              <span class="track touch"><span class="thumb-dot" style="left:38%"></span></span><span class="val">24</span>
+            </div>
+            <div class="sheet-section">
+              <span class="s-label">外扩留白</span>
+              <span class="track touch"><span class="thumb-dot" style="left:12%"></span></span><span class="val">2 px</span>
+            </div>
+            <div class="sheet-section">
+              <span class="s-label">格式</span>
+              <div class="seg small"><span class="seg-btn active">PNG</span><span class="seg-btn">JPG</span><span class="seg-btn">WebP</span></div>
+            </div>
+            <div class="sheet-section row">
+              <span class="s-label">应用到全部</span><span class="switch on"><span></span></span>
+            </div>
+            <div class="sheet-cta wide">导出此张</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="annotations static">
+    <div class="anno-block">
+      <b>① 主屏</b> · 网格密度 3 列；长按进入多选；FAB=添加图片（拉起 Photo Picker），底部大按钮=批量裁剪并导出，与 FAB 并存不冲突（FAB 是「+ 来源」、按钮是「→ 输出」）。
+    </div>
+    <div class="anno-block">
+      <b>② 编辑屏 · Sheet 收起</b> · 编辑区占视野绝大部分，Sheet 露出关键控件（模式+容差+外扩）与单张导出。左右滑切换上一张/下一张。
+    </div>
+    <div class="anno-block">
+      <b>③ Sheet 展开</b> · 上拉至全展；图片自动缩到上部 1/3 不被遮挡。所有进阶参数集中于此；切回收起时编辑区无缝恢复。
+    </div>
+    <div class="anno-block">
+      <b>手柄热区</b> 在视觉小圆外面再包 24×24 透明热区，符合 M3 的 minTouchTarget=48dp；红框继续是核心识别符。
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================= -->
+<!-- TAB 4 — ANDROID · B : immersive carousel + bubble              -->
+<!-- ============================================================= -->
+<section class="panel" data-tab="and-b">
+  <div class="panel-intro">
+    <h2>Android · 方案 B — 沉浸式横滑卡片 + 浮动参数泡</h2>
+    <p>把多图当成一摞卡片横向滑动，每张满屏铺开。参数收成一个右下角的<b>浮动控件泡（FAB-cluster）</b>，点击展开雷达扇形 / 卡片，不遮挡画面。适合移动端单手快速过图。</p>
+  </div>
+
+  <div class="phones-row">
+    <!-- B-1: carousel main -->
+    <div class="phone-wrap">
+      <div class="phone-label">① 横滑卡片 · 默认</div>
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="phone-screen black">
+          <div class="status-bar dark"><span>9:41</span><span class="sb-right">●●●  ▮ 88%</span></div>
+          <div class="and-appbar floating">
+            <span class="hamb">←</span>
+            <span class="ab-title small light">3 / 12 · meme_001</span>
+            <span class="ab-actions light">⋮</span>
+          </div>
+          <div class="carousel-stage">
+            <div class="card prev"><svg viewBox="0 0 60 100"><rect width="60" height="100" fill="url(#hatch)"/></svg></div>
+            <div class="card main">
+              <svg viewBox="0 0 220 320" preserveAspectRatio="xMidYMid meet">
+                <rect width="220" height="320" fill="url(#hatch)"/>
+                <mask id="cropMaskB1"><rect width="220" height="320" fill="white"/><rect x="30" y="60" width="160" height="200" fill="black"/></mask>
+                <rect width="220" height="320" fill="#000" opacity="0.5" mask="url(#cropMaskB1)"/>
+                <rect x="30" y="60" width="160" height="200" fill="none" stroke="#E53935" stroke-width="2.2" stroke-dasharray="6 4"/>
+                <g class="handles touch light"><circle cx="30" cy="60" r="7"/><circle cx="190" cy="60" r="7"/><circle cx="30" cy="260" r="7"/><circle cx="190" cy="260" r="7"/></g>
+              </svg>
+            </div>
+            <div class="card next"><svg viewBox="0 0 60 100"><rect width="60" height="100" fill="url(#hatch)"/></svg></div>
+          </div>
+          <div class="carousel-dots"><span></span><span></span><span class="on"></span><span></span><span></span><span></span><span></span></div>
+          <div class="bubble-cluster">
+            <span class="bubble main">⚙</span>
+          </div>
+          <div class="bottom-pill">导出全部 (12) ⤓</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- B-2: bubble expanded -->
+    <div class="phone-wrap">
+      <div class="phone-label">② 参数泡展开</div>
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="phone-screen black">
+          <div class="status-bar dark"><span>9:41</span><span class="sb-right">●●●  ▮ 88%</span></div>
+          <div class="and-appbar floating">
+            <span class="hamb">←</span>
+            <span class="ab-title small light">3 / 12 · meme_001</span>
+            <span class="ab-actions light">⋮</span>
+          </div>
+          <div class="carousel-stage dim">
+            <div class="card main faded2">
+              <svg viewBox="0 0 220 320" preserveAspectRatio="xMidYMid meet">
+                <rect width="220" height="320" fill="url(#hatch)"/>
+                <rect x="30" y="60" width="160" height="200" fill="none" stroke="#E53935" stroke-width="2.2" stroke-dasharray="6 4"/>
+              </svg>
+            </div>
+          </div>
+          <div class="bubble-cluster expanded">
+            <div class="bcard mode">
+              <span class="s-label tiny">模式</span>
+              <div class="seg compact"><span class="seg-btn active">纯色</span><span class="seg-btn">智能</span></div>
+            </div>
+            <div class="bcard slider">
+              <span class="s-label tiny">容差 24</span>
+              <span class="track touch dark"><span class="thumb-dot" style="left:38%"></span></span>
+            </div>
+            <div class="bcard slider">
+              <span class="s-label tiny">外扩 2 px</span>
+              <span class="track touch dark"><span class="thumb-dot" style="left:12%"></span></span>
+            </div>
+            <div class="bcard format">
+              <span class="s-label tiny">格式</span>
+              <div class="seg small"><span class="seg-btn active">PNG</span><span class="seg-btn">JPG</span><span class="seg-btn">WebP</span></div>
+            </div>
+            <span class="bubble main close">×</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- B-3: empty + drop -->
+    <div class="phone-wrap">
+      <div class="phone-label">③ 空状态 · 选择来源</div>
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="phone-screen">
+          <div class="status-bar"><span>9:41</span><span class="sb-right">●●●  ▮ 88%</span></div>
+          <div class="and-appbar"><span class="ab-title">TrimShot</span><span class="ab-actions">☾ ⋮</span></div>
+          <div class="empty-mobile">
+            <svg viewBox="0 0 160 120" class="empty-illus" width="160" height="120">
+              <rect x="20" y="20" width="120" height="80" fill="none" stroke="#1a1714" stroke-width="1.5" stroke-dasharray="5 4" rx="10"/>
+              <text x="80" y="70" text-anchor="middle" class="placeholder-text">＋</text>
+            </svg>
+            <h3 class="m-empty-h">还没有图片</h3>
+            <p class="m-empty-sub">从相册添加，或拖入分享的图</p>
+            <button class="big-cta">📷 选择图片</button>
+            <button class="ghost-cta">📂 从文件管理器</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="annotations static">
+    <div class="anno-block"><b>① 沉浸卡片</b> · 单图独占。左右滑切换；预览片在两侧只露 ~24px 提示「还有更多」。深色编辑画布让红框对比更强。</div>
+    <div class="anno-block"><b>② 参数泡</b> · 点 ⚙ 弹出垂直卡片栈（不是雷达扇，因为雷达扇内容多了不好放），关键参数一屏可见；点 × 收回。</div>
+    <div class="anno-block"><b>③ 空状态</b> · 单 CTA + 一个次级入口，比 M3 默认更轻；不放图示插画，避免视觉过设计。</div>
+    <div class="anno-block"><b>权衡</b> · B 方案视觉更"摄影 App"化、单手友好，但批量处理缺乏总览，不太适合一次几十张；建议二者结合（A 列表 → 进入精修 = B 卡片）。</div>
+  </div>
+</section>
+
+<!-- ============================================================= -->
+<!-- TAB 5 — STATES                                                  -->
+<!-- ============================================================= -->
+<section class="panel" data-tab="states">
+  <div class="panel-intro">
+    <h2>状态合集</h2>
+    <p>本期需求中提到的关键边界态 / 反馈态。每个 mini-frame 单独画，不绑定到具体方案，A/B 都可复用。</p>
+  </div>
+
+  <div class="states-grid">
+
+    <!-- empty -->
+    <figure class="state-card">
+      <figcaption>① 空状态 · 首次打开</figcaption>
+      <div class="mini-win">
+        <div class="mini-top">TrimShot</div>
+        <div class="empty-zone">
+          <svg viewBox="0 0 280 160" width="100%">
+            <rect x="20" y="20" width="240" height="120" fill="none" stroke="#1a1714" stroke-width="1.5" stroke-dasharray="6 5" rx="14"/>
+            <text x="140" y="80" text-anchor="middle" class="placeholder-text">⤓</text>
+            <text x="140" y="108" text-anchor="middle" class="placeholder-text small">拖入图片，或点击选择</text>
+          </svg>
+          <button class="big-cta">选择文件</button>
+        </div>
+      </div>
+      <p class="state-note">虚线大投放区，文案 + 主 CTA 居中；无任何参数面板干扰。</p>
+    </figure>
+
+    <!-- drop hover -->
+    <figure class="state-card">
+      <figcaption>② 拖入悬停 · 整窗高亮</figcaption>
+      <div class="mini-win hover-glow">
+        <div class="mini-top">TrimShot</div>
+        <div class="empty-zone glow">
+          <svg viewBox="0 0 280 160" width="100%">
+            <rect x="20" y="20" width="240" height="120" fill="none" stroke="#E53935" stroke-width="2.2" stroke-dasharray="8 4" rx="14"/>
+            <rect x="20" y="20" width="240" height="120" fill="#E53935" opacity="0.06" rx="14"/>
+            <text x="140" y="86" text-anchor="middle" class="placeholder-text accent">松手即添加 3 张</text>
+          </svg>
+        </div>
+      </div>
+      <p class="state-note">整窗加红色边缘呼吸光晕；中央文案变成「松手即添加 N 张」；轻微缩放回弹。</p>
+    </figure>
+
+    <!-- batch processing -->
+    <figure class="state-card">
+      <figcaption>③ 批量处理中</figcaption>
+      <div class="mini-win">
+        <div class="mini-top">TrimShot — 处理中</div>
+        <div class="proc-zone">
+          <div class="proc-list">
+            <div class="proc-row"><span class="pr-name">meme_001.png</span><span class="pr-bar"><span style="width:100%"></span></span><span class="pr-tag done">✓</span></div>
+            <div class="proc-row"><span class="pr-name">screenshot…</span><span class="pr-bar"><span style="width:100%"></span></span><span class="pr-tag done">✓</span></div>
+            <div class="proc-row active"><span class="pr-name">icon_set_03.png</span><span class="pr-bar"><span style="width:62%"></span></span><span class="pr-tag run">⟳</span></div>
+            <div class="proc-row"><span class="pr-name">avatar.webp</span><span class="pr-bar"><span style="width:0%"></span></span><span class="pr-tag wait">…</span></div>
+            <div class="proc-row"><span class="pr-name">logo_dark.png</span><span class="pr-bar"><span style="width:0%"></span></span><span class="pr-tag wait">…</span></div>
+          </div>
+          <div class="proc-summary">
+            <span>总进度</span>
+            <span class="progress-line big"><span style="width:54%"></span></span>
+            <span>7 / 12 · 预计 12 秒</span>
+            <button class="ghost-btn">取消</button>
+          </div>
+        </div>
+      </div>
+      <p class="state-note">每张图独立进度 + 总进度；可单独取消。完成行用对勾微动效（这里静态画）。</p>
+    </figure>
+
+    <!-- export done -->
+    <figure class="state-card">
+      <figcaption>④ 导出完成</figcaption>
+      <div class="mini-win">
+        <div class="mini-top">TrimShot</div>
+        <div class="done-zone">
+          <div class="big-check">
+            <svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="34" fill="none" stroke="#1a1714" stroke-width="2"/><path d="M 24 42 L 36 54 L 58 30" fill="none" stroke="#1a1714" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <h4>已导出 12 张</h4>
+          <p class="done-sub">输出到 …/Pictures/TrimShot/</p>
+          <div class="done-actions"><button class="btn ghost">打开文件夹</button><button class="btn primary">继续</button></div>
+        </div>
+      </div>
+      <p class="state-note">满意的对勾微动效（描边由短到长再回弹）；附带「打开文件夹」次操作。Android 上用 Snackbar 替代。</p>
+    </figure>
+
+    <!-- error / no detection -->
+    <figure class="state-card">
+      <figcaption>⑤ 检测失败 / 全是背景色</figcaption>
+      <div class="mini-win">
+        <div class="mini-top">TrimShot — avatar.webp</div>
+        <div class="err-zone">
+          <svg viewBox="0 0 240 140" width="100%">
+            <rect width="240" height="140" fill="url(#hatch)"/>
+            <rect x="6" y="6" width="228" height="128" fill="none" stroke="#E53935" stroke-width="2" stroke-dasharray="6 4"/>
+            <text x="120" y="76" text-anchor="middle" class="placeholder-text small">未检测到主体</text>
+          </svg>
+          <div class="err-banner">
+            ⚠ 未检测到主体 — 试着<b>调高容差</b>，或<b>手动框选</b>。
+            <div class="err-actions"><span class="link">调高容差 →</span><span class="link">手动框选 →</span><span class="link">跳过此张</span></div>
+          </div>
+        </div>
+      </div>
+      <p class="state-note">不报错弹窗，不中断批量；红框退化为整图轮廓，告诉用户「我也不知道哪里能裁」。</p>
+    </figure>
+
+    <!-- dark mode -->
+    <figure class="state-card dark-card">
+      <figcaption>⑥ 暗色模式示意</figcaption>
+      <div class="mini-win dark">
+        <div class="mini-top">TrimShot</div>
+        <div class="dark-zone">
+          <svg viewBox="0 0 280 160" width="100%">
+            <rect width="280" height="160" fill="#1a1714"/>
+            <rect x="20" y="20" width="240" height="120" fill="#262320"/>
+            <mask id="cropMaskDark"><rect x="20" y="20" width="240" height="120" fill="white"/><rect x="60" y="40" width="160" height="80" fill="black"/></mask>
+            <rect x="20" y="20" width="240" height="120" fill="#000" opacity="0.55" mask="url(#cropMaskDark)"/>
+            <rect x="60" y="40" width="160" height="80" fill="none" stroke="#FF5A4E" stroke-width="2" stroke-dasharray="6 4"/>
+          </svg>
+          <div class="dark-foot">
+            <span class="pill dark-pill">PNG</span>
+            <span class="pill dark-pill">容差 24</span>
+            <span class="pill dark-pill primary-d">导出 ⤓</span>
+          </div>
+        </div>
+      </div>
+      <p class="state-note">暗色下红框略偏橙（#FF5A4E）以保证对比；中性灰阶下移；主色 CTA 改用更亮的边缘。</p>
+    </figure>
+
+  </div>
+</section>
+
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>

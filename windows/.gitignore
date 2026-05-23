@@ -1,0 +1,15 @@
+# 依赖
+node_modules/
+
+# 前端构建产物
+dist/
+
+# Rust / Tauri 构建产物
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# 编辑器 / 系统
+.DS_Store
+*.log
+.vscode/
+.idea/

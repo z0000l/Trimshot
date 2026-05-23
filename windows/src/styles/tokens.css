@@ -1,0 +1,112 @@
+/* TrimShot 设计令牌 —— 颜色、圆角、间距、动效。
+   对齐 01_DESIGN_REQUIREMENTS.md 第 1 节:现代化、圆角柔和阴影、冷色调强调色。 */
+
+:root {
+  /* ---- 形状 ---- */
+  --r-card: 14px;
+  --r-panel: 12px;
+  --r-btn: 9px;
+  --r-sm: 6px;
+  --r-pill: 999px;
+
+  /* ---- 8pt 间距体系 ---- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+
+  /* ---- 动效:150~250ms,ease-out / spring ---- */
+  --dur-fast: 120ms;
+  --dur: 180ms;
+  --dur-slow: 240ms;
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+
+  /* ---- 字体 ---- */
+  --font: "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui,
+    "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --font-num: "Segoe UI Variable Text", "Segoe UI", ui-monospace, monospace;
+
+  /* ---- 尺寸 ---- */
+  --topbar-h: 52px;
+  --statusbar-h: 60px;
+
+  color-scheme: light;
+}
+
+/* ===== 浅色主题(默认) ===== */
+:root,
+:root[data-theme="light"] {
+  --bg: #eceef2;
+  --surface: #ffffff;
+  --surface-2: #f3f4f7;
+  --surface-3: #e8eaef;
+  --border: #dde0e7;
+  --border-strong: #c8ccd6;
+
+  --text: #1b1d22;
+  --text-soft: #5c616b;
+  --text-faint: #9094a0;
+
+  --accent: #4c6fff;
+  --accent-hover: #3d5ce8;
+  --accent-press: #3450d0;
+  --accent-soft: rgba(76, 111, 255, 0.1);
+  --accent-text: #ffffff;
+
+  --success: #1f9d55;
+  --warning: #e8930c;
+  --danger: #e5484d;
+  --danger-soft: rgba(229, 72, 77, 0.1);
+
+  --crop: #ff3b30;
+  --crop-handle: #ffffff;
+  --mask: rgba(15, 18, 26, 0.52);
+
+  --shadow-1: 0 1px 2px rgba(20, 23, 33, 0.06), 0 1px 3px rgba(20, 23, 33, 0.1);
+  --shadow-2: 0 4px 12px rgba(20, 23, 33, 0.1), 0 2px 4px rgba(20, 23, 33, 0.06);
+  --shadow-3: 0 14px 34px rgba(20, 23, 33, 0.18), 0 4px 8px rgba(20, 23, 33, 0.1);
+
+  --checker-a: #ffffff;
+  --checker-b: #d9dce3;
+  color-scheme: light;
+}
+
+/* ===== 深色主题 ===== */
+:root[data-theme="dark"] {
+  --bg: #121419;
+  --surface: #1b1e25;
+  --surface-2: #232732;
+  --surface-3: #2d323e;
+  --border: #2c313c;
+  --border-strong: #3c424f;
+
+  --text: #ecedf0;
+  --text-soft: #a3a8b4;
+  --text-faint: #6c7280;
+
+  --accent: #5e7cff;
+  --accent-hover: #7088ff;
+  --accent-press: #4d6bf0;
+  --accent-soft: rgba(94, 124, 255, 0.16);
+  --accent-text: #ffffff;
+
+  --success: #3dd68c;
+  --warning: #f5b544;
+  --danger: #ff6166;
+  --danger-soft: rgba(255, 97, 102, 0.14);
+
+  --crop: #ff5a4e;
+  --crop-handle: #ffffff;
+  --mask: rgba(0, 0, 0, 0.62);
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-2: 0 4px 14px rgba(0, 0, 0, 0.4);
+  --shadow-3: 0 16px 38px rgba(0, 0, 0, 0.55);
+
+  --checker-a: #2a2f3a;
+  --checker-b: #1f232c;
+  color-scheme: dark;
+}

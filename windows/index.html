@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TrimShot</title>
+  </head>
+  <body>
+    <!-- 全窗拖拽投放高亮层 -->
+    <div id="drop-overlay" class="drop-overlay" aria-hidden="true">
+      <div class="drop-overlay__inner">
+        <div class="drop-overlay__icon">⤓</div>
+        <div class="drop-overlay__text">松手即添加图片</div>
+      </div>
+    </div>
+
+    <div class="app">
+      <!-- 顶栏 -->
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand__logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
+              <path d="M5 5h6v6H5z" stroke="currentColor" stroke-width="2" />
+              <path d="M13 13h6v6h-6z" stroke="currentColor" stroke-width="2" />
+              <path d="M11 8h4a4 4 0 0 1 4 4v1" stroke="currentColor" stroke-width="2" />
+            </svg>
+          </span>
+          <span class="brand__name">TrimShot</span>
+        </div>
+        <div class="topbar__actions">
+          <button id="theme-toggle" class="icon-btn" title="切换主题" aria-label="切换主题">
+            <span class="theme-icon"></span>
+          </button>
+          <button id="settings-btn" class="icon-btn" title="设置" aria-label="设置">⚙</button>
+        </div>
+      </header>
+
+      <!-- 空状态:大号投放区 -->
+      <section id="empty-state" class="empty-state">
+        <div class="dropzone" id="dropzone">
+          <div class="dropzone__art" aria-hidden="true">
+            <svg viewBox="0 0 96 72" width="96" height="72" fill="none">
+              <rect x="2" y="2" width="92" height="68" rx="12"
+                    stroke="currentColor" stroke-width="2.5" stroke-dasharray="9 7" />
+              <path d="M48 24v24M36 36h24" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+            </svg>
+          </div>
+          <h2 class="dropzone__title">拖入图片，或点击选择</h2>
+          <p class="dropzone__hint">支持 PNG · JPG · WebP · BMP，可整文件夹拖入</p>
+          <button id="pick-files-btn" class="btn btn--primary btn--lg">选择文件</button>
+        </div>
+      </section>
+
+      <!-- 工作区:三栏 -->
+      <main id="workspace" class="workspace" hidden>
+        <!-- 左:文件队列 -->
+        <aside class="col col--queue">
+          <div class="col__head">
+            <span class="col__title">文件队列 <span id="queue-count" class="count-chip">0</span></span>
+            <div class="col__actions">
+              <button id="queue-add" class="link-btn" title="添加图片">＋ 添加</button>
+              <button id="queue-clear" class="link-btn link-btn--danger" title="清空队列">清空</button>
+            </div>
+          </div>
+          <div id="queue-list" class="queue-list" role="listbox" aria-label="文件队列"></div>
+        </aside>
+
+        <!-- 中:编辑区 -->
+        <section class="col col--editor">
+          <div class="editor-toolbar">
+            <div class="seg" id="mode-seg" role="tablist" aria-label="裁剪模式">
+              <button class="seg__btn is-active" data-mode="solid" role="tab">纯色裁剪</button>
+              <button class="seg__btn" data-mode="smart" role="tab">智能识别</button>
+            </div>
+            <button id="redetect-btn" class="tool-btn" title="重新自动检测">↻ 重新检测</button>
+            <div class="slider-field">
+              <label for="fuzz-slider">容差</label>
+              <input id="fuzz-slider" class="slider" type="range" min="0" max="100" step="1" value="12" />
+              <output id="fuzz-value" class="slider__value">12</output>
+            </div>
+            <div class="slider-field">
+              <label for="padding-slider">外扩</label>
+              <input id="padding-slider" class="slider" type="range" min="0" max="200" step="1" value="0" />
+              <output id="padding-value" class="slider__value">0&nbsp;px</output>
+            </div>
+            <div class="bg-field">
+              <label for="bg-color">背景色</label>
+              <input id="bg-color" class="color-input" type="color" value="#ffffff" />
+              <button id="bg-auto" class="tool-btn tool-btn--sm is-active" title="自动采样背景色">自动</button>
+            </div>
+          </div>
+
+          <div id="editor-stage" class="editor-stage">
+            <div id="editor-view" class="editor-view">
+              <img id="editor-image" class="editor-image" alt="" draggable="false" />
+              <div id="crop-layer" class="crop-layer">
+                <div id="crop-frame" class="crop-frame">
+                  <span class="handle handle--nw" data-handle="nw"></span>
+                  <span class="handle handle--n"  data-handle="n"></span>
+                  <span class="handle handle--ne" data-handle="ne"></span>
+                  <span class="handle handle--e"  data-handle="e"></span>
+                  <span class="handle handle--se" data-handle="se"></span>
+                  <span class="handle handle--s"  data-handle="s"></span>
+                  <span class="handle handle--sw" data-handle="sw"></span>
+                  <span class="handle handle--w"  data-handle="w"></span>
+                  <span id="crop-dims" class="crop-dims">0 × 0</span>
+                </div>
+              </div>
+            </div>
+            <div id="editor-message" class="editor-message" hidden></div>
+          </div>
+
+          <div class="editor-foot">
+            <span id="coord-readout" class="readout">裁剪坐标 —</span>
+            <span id="size-readout" class="readout">输出 —</span>
+            <div class="zoombar">
+              <button id="zoom-out" class="zoom-btn" type="button" title="缩小" aria-label="缩小">−</button>
+              <button id="zoom-pct" class="zoom-pct" type="button" title="恢复 100%">100%</button>
+              <button id="zoom-in" class="zoom-btn" type="button" title="放大" aria-label="放大">+</button>
+              <span class="zoombar__sep" aria-hidden="true"></span>
+              <button id="zoom-fit" class="zoom-fit" type="button" title="适应窗口">适应</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 右:导出预览 + 参数 -->
+        <aside class="col col--inspector">
+          <div class="col__head">
+            <span class="col__title">导出预览</span>
+          </div>
+          <div class="preview-box">
+            <canvas id="preview-canvas" class="preview-canvas" width="280" height="200"></canvas>
+            <div id="preview-empty" class="preview-empty">裁剪后实时效果</div>
+          </div>
+
+          <div class="params">
+            <div class="param-row">
+              <span class="param-label">格式</span>
+              <div class="seg seg--sm" id="format-seg">
+                <button class="seg__btn is-active" data-format="png">PNG</button>
+                <button class="seg__btn" data-format="jpg">JPG</button>
+                <button class="seg__btn" data-format="webp">WebP</button>
+              </div>
+            </div>
+            <div class="param-row" id="quality-row" hidden>
+              <span class="param-label">质量</span>
+              <input id="quality-slider" class="slider" type="range" min="1" max="100" step="1" value="90" />
+              <output id="quality-value" class="slider__value">90</output>
+            </div>
+            <div class="param-row" id="jpgbg-row" hidden>
+              <span class="param-label">JPG 背景</span>
+              <input id="jpgbg-color" class="color-input" type="color" value="#ffffff" />
+            </div>
+            <div class="param-row">
+              <span class="param-label">命名</span>
+              <input id="naming-input" class="text-input" type="text" value="{name}_trimmed"
+                     spellcheck="false" />
+            </div>
+            <div class="param-row">
+              <span class="param-label">输出目录</span>
+              <button id="outdir-btn" class="path-btn" title="选择输出目录">
+                <span id="outdir-text">同源目录 / TrimShot</span>
+              </button>
+            </div>
+            <button id="apply-all-btn" class="btn btn--ghost btn--block">应用参数到全部</button>
+          </div>
+        </aside>
+      </main>
+
+      <!-- 底栏 -->
+      <footer id="statusbar" class="statusbar" hidden>
+        <div class="statusbar__left">
+          <button id="auto-all-btn" class="tool-btn">⚡ 全部自动裁</button>
+          <button id="reset-all-btn" class="tool-btn">↺ 全部重置</button>
+        </div>
+        <div class="statusbar__mid">
+          <div class="progress">
+            <div id="progress-fill" class="progress__fill"></div>
+          </div>
+          <span id="progress-text" class="progress__text">0 / 0 已就绪</span>
+        </div>
+        <div class="statusbar__right">
+          <button id="export-current-btn" class="btn btn--ghost">导出当前</button>
+          <button id="export-all-btn" class="btn btn--primary">导出全部</button>
+        </div>
+      </footer>
+    </div>
+
+    <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
