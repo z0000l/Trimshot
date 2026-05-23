@@ -3,9 +3,16 @@
 import "./styles/app.css";
 
 import * as config from "./config";
-import { store, currentItem, findItem, saveOutput, reloadOutput } from "./store";
+import {
+  store,
+  currentItem,
+  findItem,
+  saveOutput,
+  reloadOutput,
+  reloadDefaults,
+  defaultsClone,
+} from "./store";
 import * as api from "./api";
-import { defaultParams } from "./types";
 import type { CropMode, CropRect, OutFormat, QueueItem, Rgba } from "./types";
 import { initTheme, cycleTheme, themeLabel } from "./theme";
 import { initI18n, onLocaleChange, t } from "./i18n";
@@ -163,7 +170,7 @@ async function loadItem(path: string): Promise<QueueItem> {
     height: li.height,
     preview: li.preview,
     previewEl,
-    params: defaultParams(),
+    params: defaultsClone(),
     rect: { x: 0, y: 0, width: li.width, height: li.height },
     detected: false,
     manual: false,
@@ -366,7 +373,7 @@ async function autoAll(): Promise<void> {
 async function resetAll(): Promise<void> {
   if (store.items.length === 0) return;
   for (const it of store.items) {
-    it.params = defaultParams();
+    it.params = defaultsClone();
     it.manual = false;
   }
   const cur = currentItem();
@@ -537,5 +544,6 @@ function updateStatusbar(): void {
 void (async () => {
   await config.loadFromDisk();
   reloadOutput();
+  reloadDefaults();
   init();
 })();

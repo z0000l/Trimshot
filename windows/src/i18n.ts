@@ -29,6 +29,8 @@ const DICT: Record<Locale, Dict> = {
     "settings.theme.light": "浅色",
     "settings.theme.dark": "深色",
     "settings.theme.system": "跟随系统",
+    "settings.defaults": "默认参数",
+    "settings.mode": "模式",
     "settings.about": "关于",
     "settings.close": "关闭",
 
@@ -125,6 +127,8 @@ const DICT: Record<Locale, Dict> = {
     "settings.theme.light": "Light",
     "settings.theme.dark": "Dark",
     "settings.theme.system": "Follow system",
+    "settings.defaults": "Defaults",
+    "settings.mode": "Mode",
     "settings.about": "About",
     "settings.close": "Close",
 

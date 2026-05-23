@@ -1251,6 +1251,14 @@ img {
   font-weight: 600;
   color: var(--text);
 }
+.settings-slider-group {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.settings-slider-group .slider {
+  width: 140px;
+}
 .settings-about {
   display: flex;
   flex-direction: column;

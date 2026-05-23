@@ -229,6 +229,34 @@
             </div>
           </section>
           <section class="settings-section">
+            <h3 data-i18n="settings.defaults">默认参数</h3>
+            <div class="settings-row">
+              <span class="settings-label" data-i18n="settings.mode">模式</span>
+              <div class="seg seg--sm" id="settings-default-mode">
+                <button class="seg__btn" data-mode="solid" data-i18n="editor.mode.solid"
+                        type="button">纯色裁剪</button>
+                <button class="seg__btn" data-mode="smart" data-i18n="editor.mode.smart"
+                        type="button">智能识别</button>
+              </div>
+            </div>
+            <div class="settings-row">
+              <span class="settings-label" data-i18n="editor.fuzz">容差</span>
+              <div class="settings-slider-group">
+                <input id="settings-default-fuzz" class="slider" type="range"
+                       min="0" max="100" step="1" value="12" />
+                <output id="settings-default-fuzz-value" class="slider__value">12</output>
+              </div>
+            </div>
+            <div class="settings-row">
+              <span class="settings-label" data-i18n="editor.padding">外扩</span>
+              <div class="settings-slider-group">
+                <input id="settings-default-padding" class="slider" type="range"
+                       min="0" max="200" step="1" value="0" />
+                <output id="settings-default-padding-value" class="slider__value">0&nbsp;px</output>
+              </div>
+            </div>
+          </section>
+          <section class="settings-section">
             <h3 data-i18n="settings.about">关于</h3>
             <div class="settings-about">
               <div class="settings-about__name" data-i18n="app.name">裁图大师</div>

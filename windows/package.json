@@ -1,7 +1,7 @@
 {
   "name": "trimshot",
   "private": true,
-  "version": "0.9.2",
+  "version": "0.10.0",
   "type": "module",
   "description": "TrimShot — 图片留白裁剪工具 (Windows / Tauri)",
   "scripts": {
