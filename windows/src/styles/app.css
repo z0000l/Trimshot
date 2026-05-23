@@ -465,6 +465,15 @@ img {
   background: var(--danger);
   color: #fff;
 }
+.status-dot--exporting {
+  border-color: var(--accent);
+  color: var(--accent);
+  animation: dot-pulse 1.1s ease-in-out infinite;
+}
+@keyframes dot-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
 
 /* ===== 中:编辑区 ===== */
 .col--editor {

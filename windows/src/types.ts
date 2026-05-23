@@ -48,7 +48,7 @@ export interface LoadedImage {
   preview: string;
 }
 
-export type ItemStatus = "pending" | "ready" | "exported" | "error";
+export type ItemStatus = "pending" | "ready" | "exporting" | "exported" | "error";
 
 export type OutFormat = "png" | "jpg" | "webp";
 

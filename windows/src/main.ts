@@ -16,6 +16,8 @@ import { mountDropzone } from "./ui/dropzone";
 import { baseName, debounce, hexToRgb } from "./util";
 
 const NOT_DETECTED_MSG = "未检测到主体 —— 试着调高容差,或直接拖动裁剪框手动框选";
+/** 批量导出并发任务池上限 */
+const EXPORT_CONCURRENCY = 4;
 
 // ---- 外壳 DOM ----
 const emptyState = document.getElementById("empty-state") as HTMLElement;
@@ -374,6 +376,8 @@ async function resetAll(): Promise<void> {
 
 async function exportItem(item: QueueItem): Promise<string> {
   const out = store.output;
+  item.status = "exporting";
+  setItemStatus(item.id, "exporting");
   const outDir = out.outDir ?? (await api.defaultOutDir(item.path));
   const [r, g, b] = hexToRgb(out.jpgBg);
   const res = await api.exportImage({
@@ -433,18 +437,27 @@ async function exportAll(): Promise<void> {
   // 快照一份:启用"导出后删除原图"时 exportItem 会调用 removeItem 改 store.items,
   // 直接迭代会跳过元素。
   const items = [...store.items];
-  for (const item of items) {
-    try {
-      await exportItem(item);
-      ok++;
-    } catch (err) {
-      fail++;
-      item.status = "error";
-      setItemStatus(item.id, "error");
-      console.error("导出失败", item.path, err);
+
+  // 并发任务池:EXPORT_CONCURRENCY 个 worker 抢同一个游标,
+  // exportItem 的大头在 Rust 侧编码 / 写盘,各自独立 → 真并行加速。
+  let cursor = 0;
+  const worker = async (): Promise<void> => {
+    while (cursor < items.length) {
+      const i = cursor++;
+      const item = items[i];
+      try {
+        await exportItem(item);
+        ok++;
+      } catch (err) {
+        fail++;
+        item.status = "error";
+        setItemStatus(item.id, "error");
+        console.error("导出失败", item.path, err);
+      }
+      updateStatusbar();
     }
-    updateStatusbar();
-  }
+  };
+  await Promise.all(Array.from({ length: EXPORT_CONCURRENCY }, () => worker()));
   exportAllBtn.disabled = false;
   exportCurrentBtn.disabled = false;
   if (fail === 0) {
@@ -504,7 +517,7 @@ function showEmpty(): void {
 function updateStatusbar(): void {
   const total = store.items.length;
   const done = store.items.filter(
-    (i) => i.status === "ready" || i.status === "exported",
+    (i) => i.status === "ready" || i.status === "exporting" || i.status === "exported",
   ).length;
   progressText.textContent = `${done} / ${total} 已就绪`;
   progressFill.style.width = total > 0 ? `${(done / total) * 100}%` : "0%";

@@ -19,12 +19,14 @@ let handlers: QueueHandlers;
 const STATUS_LABEL: Record<ItemStatus, string> = {
   pending: "待处理",
   ready: "已就绪",
+  exporting: "导出中…",
   exported: "已导出",
   error: "出错",
 };
 const STATUS_ICON: Record<ItemStatus, string> = {
   pending: "",
   ready: "●",
+  exporting: "⋯",
   exported: "✓",
   error: "!",
 };
