@@ -21,12 +21,17 @@ export interface CropRect {
   height: number;
 }
 
-/** 逐行 / 逐列的有效像素边界,供拖拽吸附使用。哨兵 0xFFFFFFFF = 该行/列无内容。 */
+/** 每行 / 每列里所有"内容段"的左右(上下)边界 —— 拖拽吸附用。
+ *  同心几个方框各自的边都会列出来,不再只取最外那条。 */
 export interface SnapData {
-  rowMin: number[];
-  rowMax: number[];
-  colMin: number[];
-  colMax: number[];
+  /** 每行内所有内容段的左边界(端点像素 x) */
+  rowLeft: number[][];
+  /** 每行内所有内容段的右边界(开区间,= 段尾像素 x + 1) */
+  rowRight: number[][];
+  /** 每列内所有内容段的上边界 */
+  colTop: number[][];
+  /** 每列内所有内容段的下边界(开区间) */
+  colBottom: number[][];
 }
 
 export interface CropResult {

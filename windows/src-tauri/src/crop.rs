@@ -60,31 +60,31 @@ impl CropRect {
     }
 }
 
-/// 拖拽吸附用的逐行 / 逐列有效像素边界。
+/// 拖拽吸附用的逐行 / 逐列内容段边界。
 ///
-/// 仅记录主体连通域内的像素 —— 远处的小孤岛(已被 [`dominant_bbox`]
-/// 过滤掉)不会污染这里的数据。哨兵 `u32::MAX` 表示该行 / 列在主体范围
-/// 内没有有效像素。
+/// 每行 / 每列里所有"连续内容段"的左右(上下)边都记录下来 —— 同心几个
+/// 方框 / 多条平行线都能被识别为独立可贴的边,而不只贴最外那条。
+/// 仅在 [`dominant_bbox`] 选出的主体范围内统计,远处的小孤岛不会污染数据。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SnapData {
-    /// 长度 = 图高;每一行最左侧的有效像素 x
-    pub row_min: Vec<u32>,
-    /// 长度 = 图高;每一行最右侧的有效像素 x
-    pub row_max: Vec<u32>,
-    /// 长度 = 图宽;每一列最上方的有效像素 y
-    pub col_min: Vec<u32>,
-    /// 长度 = 图宽;每一列最下方的有效像素 y
-    pub col_max: Vec<u32>,
+    /// 长度 = 图高;每行所有内容段的左边界(端点像素 x)
+    pub row_left: Vec<Vec<u32>>,
+    /// 长度 = 图高;每行所有内容段的右边界(开区间,= 段尾像素 x + 1)
+    pub row_right: Vec<Vec<u32>>,
+    /// 长度 = 图宽;每列所有内容段的上边界
+    pub col_top: Vec<Vec<u32>>,
+    /// 长度 = 图宽;每列所有内容段的下边界(开区间)
+    pub col_bottom: Vec<Vec<u32>>,
 }
 
 impl SnapData {
     fn empty(w: u32, h: u32) -> Self {
         Self {
-            row_min: vec![u32::MAX; h as usize],
-            row_max: vec![u32::MAX; h as usize],
-            col_min: vec![u32::MAX; w as usize],
-            col_max: vec![u32::MAX; w as usize],
+            row_left: vec![Vec::new(); h as usize],
+            row_right: vec![Vec::new(); h as usize],
+            col_top: vec![Vec::new(); w as usize],
+            col_bottom: vec![Vec::new(); w as usize],
         }
     }
 }
@@ -376,39 +376,68 @@ fn dominant_bbox(mask: &[bool], w: usize, h: usize) -> Option<(u32, u32, u32, u3
     Some((min_x, min_y, max_x, max_y))
 }
 
-/// 由掩码与主体包围盒生成逐行 / 逐列的有效像素边界 —— 拖拽吸附用。
+/// 由掩码与主体包围盒生成"每行 / 每列里所有内容段的左右(上下)边界" —— 拖拽吸附用。
 ///
-/// 只扫描 bbox 范围内的 mask=true 像素 —— 主体外的小孤岛已被
-/// [`dominant_bbox`] 排除,不会污染吸附数据。
-/// bbox = None(无内容)时返回全哨兵的空表。
+/// 只扫描 bbox 范围内的 mask 像素;主体外的小孤岛已被 [`dominant_bbox`] 排除。
+/// bbox = None(无内容)时返回全空表。
 fn snap_data(mask: &[bool], w: usize, h: usize, bbox: Option<(u32, u32, u32, u32)>) -> SnapData {
-    let mut row_min = vec![u32::MAX; h];
-    let mut row_max = vec![u32::MAX; h];
-    let mut col_min = vec![u32::MAX; w];
-    let mut col_max = vec![u32::MAX; w];
-    if let Some((min_x, min_y, max_x, max_y)) = bbox {
-        for y in (min_y as usize)..=(max_y as usize) {
-            for x in (min_x as usize)..=(max_x as usize) {
-                if mask[y * w + x] {
-                    let xu = x as u32;
-                    let yu = y as u32;
-                    if row_min[y] == u32::MAX || xu < row_min[y] {
-                        row_min[y] = xu;
-                    }
-                    if row_max[y] == u32::MAX || xu > row_max[y] {
-                        row_max[y] = xu;
-                    }
-                    if col_min[x] == u32::MAX || yu < col_min[x] {
-                        col_min[x] = yu;
-                    }
-                    if col_max[x] == u32::MAX || yu > col_max[x] {
-                        col_max[x] = yu;
-                    }
-                }
+    let mut row_left: Vec<Vec<u32>> = vec![Vec::new(); h];
+    let mut row_right: Vec<Vec<u32>> = vec![Vec::new(); h];
+    let mut col_top: Vec<Vec<u32>> = vec![Vec::new(); w];
+    let mut col_bottom: Vec<Vec<u32>> = vec![Vec::new(); w];
+
+    let Some((min_x, min_y, max_x, max_y)) = bbox else {
+        return SnapData { row_left, row_right, col_top, col_bottom };
+    };
+    let lo_x = min_x as usize;
+    let hi_x = max_x as usize;
+    let lo_y = min_y as usize;
+    let hi_y = max_y as usize;
+
+    // 逐行扫描:把每段连续 true 的起点 / 终点(开区间)都记下来。
+    for y in lo_y..=hi_y {
+        let row_off = y * w;
+        let mut in_run = false;
+        let mut run_start = 0u32;
+        for x in lo_x..=hi_x {
+            let on = mask[row_off + x];
+            if on && !in_run {
+                in_run = true;
+                run_start = x as u32;
+            } else if !on && in_run {
+                in_run = false;
+                row_left[y].push(run_start);
+                row_right[y].push(x as u32); // 第一个 false 即开区间右端
             }
         }
+        if in_run {
+            row_left[y].push(run_start);
+            row_right[y].push((hi_x + 1) as u32);
+        }
     }
-    SnapData { row_min, row_max, col_min, col_max }
+
+    // 逐列扫描,同理。
+    for x in lo_x..=hi_x {
+        let mut in_run = false;
+        let mut run_start = 0u32;
+        for y in lo_y..=hi_y {
+            let on = mask[y * w + x];
+            if on && !in_run {
+                in_run = true;
+                run_start = y as u32;
+            } else if !on && in_run {
+                in_run = false;
+                col_top[x].push(run_start);
+                col_bottom[x].push(y as u32);
+            }
+        }
+        if in_run {
+            col_top[x].push(run_start);
+            col_bottom[x].push((hi_y + 1) as u32);
+        }
+    }
+
+    SnapData { row_left, row_right, col_top, col_bottom }
 }
 
 /// 3×3 形态学膨胀:任一 3×3 邻域内有 `true` → 中心点设 `true`。
@@ -692,20 +721,50 @@ mod tests {
 
     #[test]
     fn snap_data_records_subject_edges() {
-        // 80×80 白底,中间画 30..50 × 30..50 黑方块。
+        // 80×80 白底,中间画 30..50 × 30..50 黑方块(填充)。
         let img = img_with_rect(80, 80, [255, 255, 255, 255], 30, 30, 20, 20, [0, 0, 0, 255]);
         let r = detect_crop(&img, &solid(10.0, 0));
         assert!(r.detected);
-        // 主体内的行:30..50 的每一行最左是 30、最右是 49。
-        assert_eq!(r.snap.row_min[40], 30);
-        assert_eq!(r.snap.row_max[40], 49);
-        assert_eq!(r.snap.col_min[40], 30);
-        assert_eq!(r.snap.col_max[40], 49);
-        // 主体外的行:全是哨兵。
-        assert_eq!(r.snap.row_min[0], u32::MAX);
-        assert_eq!(r.snap.row_max[0], u32::MAX);
-        assert_eq!(r.snap.col_min[0], u32::MAX);
-        assert_eq!(r.snap.col_max[0], u32::MAX);
+        // 一个填充矩形 → 每行 / 列只有 1 段内容。
+        assert_eq!(r.snap.row_left[40], vec![30u32]);
+        assert_eq!(r.snap.row_right[40], vec![50u32]); // 开区间
+        assert_eq!(r.snap.col_top[40], vec![30u32]);
+        assert_eq!(r.snap.col_bottom[40], vec![50u32]);
+        // 主体外的行 / 列:空表。
+        assert!(r.snap.row_left[0].is_empty());
+        assert!(r.snap.row_right[0].is_empty());
+        assert!(r.snap.col_top[0].is_empty());
+        assert!(r.snap.col_bottom[0].is_empty());
+    }
+
+    #[test]
+    fn snap_data_captures_all_concentric_edges() {
+        // 100×100 白底,三个同心方框(只画 1px 轮廓):
+        //   外 20..80,中 35..65,内 45..55。
+        // 每个方框是独立连通域;dominant_bbox 取外框,snap 数据需把
+        // 中框 / 内框的边也记下,让用户能逐一贴每一道边。
+        let mut img = RgbaImage::from_pixel(100, 100, Rgba([255, 255, 255, 255]));
+        let frames = [(20u32, 80u32), (35, 65), (45, 55)];
+        for &(lo, hi) in &frames {
+            for v in lo..=hi {
+                img.put_pixel(v, lo, Rgba([0, 0, 0, 255])); // 上
+                img.put_pixel(v, hi, Rgba([0, 0, 0, 255])); // 下
+                img.put_pixel(lo, v, Rgba([0, 0, 0, 255])); // 左
+                img.put_pixel(hi, v, Rgba([0, 0, 0, 255])); // 右
+            }
+        }
+        let r = detect_crop(&img, &solid(10.0, 0));
+        assert!(r.detected);
+        // 行 y=50 穿过三个方框的左右各 1 个像素 = 6 段;左边界应含全部 6 个。
+        let left = &r.snap.row_left[50];
+        for &expected in &[20u32, 35, 45, 55, 65, 80] {
+            assert!(
+                left.contains(&expected),
+                "row_left[50] 应含 {}(同心方框边),实际 {:?}",
+                expected,
+                left,
+            );
+        }
     }
 
     #[test]

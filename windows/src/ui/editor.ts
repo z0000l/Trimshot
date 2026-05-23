@@ -24,8 +24,6 @@ const ZOOM_STEP = 1.2;
 const MAX_ZOOM_FACTOR = 8;
 /** 吸附触发的屏幕距离阈值(显示像素);转 image px 时除以 scale */
 const SNAP_RANGE_PX = 10;
-/** 后端 SnapData 中"该行/列无有效像素"的哨兵值(对应 Rust 的 u32::MAX) */
-const SNAP_SENTINEL = 0xffffffff;
 
 const stage = document.getElementById("editor-stage") as HTMLElement;
 const view = document.getElementById("editor-view") as HTMLElement;
@@ -449,65 +447,58 @@ function setFill(slider: HTMLInputElement): void {
 
 // ---- 吸附 ----
 //
-// 后端 detect 返回的 SnapData 给出每一行最左/最右、每一列最上/最下的
-// 有效像素位置。拖拽时落点离这些边界小于阈值就吸过去 —— 大留白里自由穿
-// 过,接近内容时轻轻贴住。按住 Shift 全局禁用,松开恢复。
-
-/** 在 SnapData 的某段索引区间内取最小有效像素位置(无内容返回 -1)。 */
-function rangeMin(arr: number[], lo: number, hi: number): number {
-  const a = Math.max(0, Math.floor(lo));
-  const b = Math.min(arr.length, Math.ceil(hi));
-  let best = -1;
-  for (let i = a; i < b; i++) {
-    const v = arr[i];
-    if (v === SNAP_SENTINEL) continue;
-    if (best < 0 || v < best) best = v;
-  }
-  return best;
-}
-
-function rangeMax(arr: number[], lo: number, hi: number): number {
-  const a = Math.max(0, Math.floor(lo));
-  const b = Math.min(arr.length, Math.ceil(hi));
-  let best = -1;
-  for (let i = a; i < b; i++) {
-    const v = arr[i];
-    if (v === SNAP_SENTINEL) continue;
-    if (v > best) best = v;
-  }
-  return best;
-}
+// 后端 detect 返回的 SnapData 给出每行 / 每列里"所有内容段"的左右(上下)边界。
+// 拖拽时遍历相关行 / 列范围里的所有边,挑距离最近的一条贴上 —— 这让 N 个
+// 同心方框 / 多条平行线都能被识别为独立可贴的边,不再只贴最外那一条。
+// 按住 Shift 全局禁用,松开恢复。
 
 /** 当前缩放下的吸附阈值,换算到原图像素。 */
 function snapRangePx(): number {
   return SNAP_RANGE_PX / Math.max(scale, 1e-6);
 }
 
-/** 左边吸附到行内最左侧内容(若在阈值内)。 */
+/** 在 `edges[lo..hi)` 这段行 / 列范围内,找最接近 `pos` 的边。
+ *  范围内没有边、或最近边超出阈值 `range`,则原样返回 `pos`。 */
+function nearestEdge(
+  edges: number[][],
+  pos: number,
+  lo: number,
+  hi: number,
+  range: number,
+): number {
+  const idxLo = Math.max(0, Math.floor(lo));
+  const idxHi = Math.min(edges.length, Math.ceil(hi));
+  let best = pos;
+  let bestDist = range;
+  for (let i = idxLo; i < idxHi; i++) {
+    const list = edges[i];
+    for (let j = 0; j < list.length; j++) {
+      const d = Math.abs(pos - list[j]);
+      if (d < bestDist) {
+        bestDist = d;
+        best = list[j];
+      }
+    }
+  }
+  return best;
+}
+
 function snapLeft(pos: number, top: number, bottom: number): number {
   if (!snap || snapDisabled) return pos;
-  const target = rangeMin(snap.rowMin, top, bottom);
-  if (target < 0) return pos;
-  return Math.abs(pos - target) < snapRangePx() ? target : pos;
+  return nearestEdge(snap.rowLeft, pos, top, bottom, snapRangePx());
 }
 function snapRight(pos: number, top: number, bottom: number): number {
   if (!snap || snapDisabled) return pos;
-  const target = rangeMax(snap.rowMax, top, bottom);
-  if (target < 0) return pos;
-  // 右边界为开区间,目标 = 最右像素 + 1
-  return Math.abs(pos - (target + 1)) < snapRangePx() ? target + 1 : pos;
+  // rowRight 已经是开区间,直接比较裁剪框的右边(也是开区间)。
+  return nearestEdge(snap.rowRight, pos, top, bottom, snapRangePx());
 }
 function snapTop(pos: number, left: number, right: number): number {
   if (!snap || snapDisabled) return pos;
-  const target = rangeMin(snap.colMin, left, right);
-  if (target < 0) return pos;
-  return Math.abs(pos - target) < snapRangePx() ? target : pos;
+  return nearestEdge(snap.colTop, pos, left, right, snapRangePx());
 }
 function snapBottom(pos: number, left: number, right: number): number {
   if (!snap || snapDisabled) return pos;
-  const target = rangeMax(snap.colMax, left, right);
-  if (target < 0) return pos;
-  return Math.abs(pos - (target + 1)) < snapRangePx() ? target + 1 : pos;
+  return nearestEdge(snap.colBottom, pos, left, right, snapRangePx());
 }
 
 function moveRect(start: CropRect, dx: number, dy: number): CropRect {
@@ -516,32 +507,30 @@ function moveRect(start: CropRect, dx: number, dy: number): CropRect {
   let right = left + start.width;
   let bottom = top + start.height;
 
-  // 整框平移:四条边各算一次吸附目标,X / Y 轴各选最近的应用一次。
+  // 整框平移:left / right 各找一次最近吸附边,X 轴取更近的应用;Y 同理。
+  // nearestEdge 已经在阈值内才返回新位置,返回值 === 输入就是"无命中"。
   if (snap && !snapDisabled) {
     const r = snapRangePx();
-    const sL = rangeMin(snap.rowMin, top, bottom);
-    const sR = rangeMax(snap.rowMax, top, bottom);
     let dxAdj: number | null = null;
-    if (sL >= 0 && Math.abs(left - sL) < r) dxAdj = sL - left;
-    if (sR >= 0) {
-      const cand = sR + 1 - right;
-      if (Math.abs(cand) < r && (dxAdj === null || Math.abs(cand) < Math.abs(dxAdj))) {
-        dxAdj = cand;
-      }
+    const newLeft = nearestEdge(snap.rowLeft, left, top, bottom, r);
+    if (newLeft !== left) dxAdj = newLeft - left;
+    const newRight = nearestEdge(snap.rowRight, right, top, bottom, r);
+    if (newRight !== right) {
+      const cand = newRight - right;
+      if (dxAdj === null || Math.abs(cand) < Math.abs(dxAdj)) dxAdj = cand;
     }
     if (dxAdj !== null) {
       left += dxAdj;
       right += dxAdj;
     }
-    const sT = rangeMin(snap.colMin, left, right);
-    const sB = rangeMax(snap.colMax, left, right);
+
     let dyAdj: number | null = null;
-    if (sT >= 0 && Math.abs(top - sT) < r) dyAdj = sT - top;
-    if (sB >= 0) {
-      const cand = sB + 1 - bottom;
-      if (Math.abs(cand) < r && (dyAdj === null || Math.abs(cand) < Math.abs(dyAdj))) {
-        dyAdj = cand;
-      }
+    const newTop = nearestEdge(snap.colTop, top, left, right, r);
+    if (newTop !== top) dyAdj = newTop - top;
+    const newBottom = nearestEdge(snap.colBottom, bottom, left, right, r);
+    if (newBottom !== bottom) {
+      const cand = newBottom - bottom;
+      if (dyAdj === null || Math.abs(cand) < Math.abs(dyAdj)) dyAdj = cand;
     }
     if (dyAdj !== null) {
       top += dyAdj;
