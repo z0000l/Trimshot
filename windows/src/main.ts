@@ -7,6 +7,7 @@ import * as api from "./api";
 import { defaultParams } from "./types";
 import type { CropMode, CropRect, OutFormat, QueueItem, Rgba } from "./types";
 import { initTheme, cycleTheme, themeLabel } from "./theme";
+import { initI18n } from "./i18n";
 import { toast } from "./ui/toast";
 import { mountQueue, renderQueue, setSelected, setItemStatus } from "./ui/queue";
 import * as editor from "./ui/editor";
@@ -41,6 +42,7 @@ const scheduleDetect = debounce(() => {
 // ============ 初始化 ============
 
 function init(): void {
+  initI18n();
   initTheme();
   themeToggle.title = `主题:${themeLabel()}`;
 
