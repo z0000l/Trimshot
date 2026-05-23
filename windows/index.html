@@ -28,10 +28,10 @@
           <span class="brand__name" data-i18n="app.name">裁图大师</span>
         </div>
         <div class="topbar__actions">
-          <button id="theme-toggle" class="icon-btn" title="切换主题" aria-label="切换主题">
+          <button id="theme-toggle" class="icon-btn" data-i18n-title="topbar.theme" title="切换主题" aria-label="切换主题">
             <span class="theme-icon"></span>
           </button>
-          <button id="settings-btn" class="icon-btn" title="设置" aria-label="设置">⚙</button>
+          <button id="settings-btn" class="icon-btn" data-i18n-title="topbar.settings" title="设置" aria-label="设置">⚙</button>
         </div>
       </header>
 
@@ -194,6 +194,49 @@
       <div id="snap-pill" class="snap-pill" hidden>
         <span class="snap-pill__icon">⇧</span>
         <span>已暂停吸附 — 松开 Shift 恢复</span>
+      </div>
+    </div>
+
+    <!-- 设置弹层 -->
+    <div id="settings-modal" class="modal" hidden>
+      <div class="modal__backdrop" data-modal-close="1"></div>
+      <div class="modal__panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <header class="modal__head">
+          <h2 id="settings-title" class="modal__title" data-i18n="settings.title">设置</h2>
+          <button class="icon-btn" data-modal-close="1" data-i18n-title="settings.close"
+                  aria-label="关闭" title="关闭">✕</button>
+        </header>
+        <div class="modal__body">
+          <section class="settings-section">
+            <h3 data-i18n="settings.appearance">外观</h3>
+            <div class="settings-row">
+              <span class="settings-label" data-i18n="settings.language">语言</span>
+              <div class="seg seg--sm" id="settings-lang">
+                <button class="seg__btn" data-lang="zh-CN" type="button">中文</button>
+                <button class="seg__btn" data-lang="en-US" type="button">English</button>
+              </div>
+            </div>
+            <div class="settings-row">
+              <span class="settings-label" data-i18n="settings.theme">主题</span>
+              <div class="seg seg--sm" id="settings-theme">
+                <button class="seg__btn" data-theme="light" data-i18n="settings.theme.light"
+                        type="button">浅色</button>
+                <button class="seg__btn" data-theme="dark" data-i18n="settings.theme.dark"
+                        type="button">深色</button>
+                <button class="seg__btn" data-theme="system" data-i18n="settings.theme.system"
+                        type="button">跟随系统</button>
+              </div>
+            </div>
+          </section>
+          <section class="settings-section">
+            <h3 data-i18n="settings.about">关于</h3>
+            <div class="settings-about">
+              <div class="settings-about__name" data-i18n="app.name">裁图大师</div>
+              <div class="settings-about__version" id="settings-version">v0.6.0</div>
+              <div class="settings-about__license">PolyForm Noncommercial 1.0.0</div>
+            </div>
+          </section>
+        </div>
       </div>
     </div>
 

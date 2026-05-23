@@ -8,6 +8,7 @@ import { defaultParams } from "./types";
 import type { CropMode, CropRect, OutFormat, QueueItem, Rgba } from "./types";
 import { initTheme, cycleTheme, themeLabel } from "./theme";
 import { initI18n } from "./i18n";
+import * as settings from "./ui/settings";
 import { toast } from "./ui/toast";
 import { mountQueue, renderQueue, setSelected, setItemStatus } from "./ui/queue";
 import * as editor from "./ui/editor";
@@ -72,14 +73,13 @@ function init(): void {
     onApplyAll,
   });
   mountDropzone({ onFiles: (paths) => void addPaths(paths) });
+  settings.mountSettings();
 
   themeToggle.addEventListener("click", () => {
     cycleTheme();
     themeToggle.title = `主题:${themeLabel()}`;
   });
-  settingsBtn.addEventListener("click", () => {
-    toast("设置面板将在后续里程碑(M6)加入", "info");
-  });
+  settingsBtn.addEventListener("click", () => settings.openSettings());
   autoAllBtn.addEventListener("click", () => void autoAll());
   resetAllBtn.addEventListener("click", () => void resetAll());
   exportCurrentBtn.addEventListener("click", () => void exportCurrent());

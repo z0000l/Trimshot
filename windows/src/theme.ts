@@ -39,6 +39,18 @@ export function getThemePref(): ThemePref {
   return pref;
 }
 
+/** 直接设置主题偏好(供设置面板用)。 */
+export function setTheme(next: ThemePref): void {
+  if (!ORDER.includes(next)) return;
+  pref = next;
+  try {
+    localStorage.setItem(STORE_KEY, pref);
+  } catch {
+    /* 存储不可用 */
+  }
+  apply();
+}
+
 const LABELS: Record<ThemePref, string> = {
   light: "浅色主题",
   dark: "深色主题",

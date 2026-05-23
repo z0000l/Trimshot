@@ -15,9 +15,36 @@ const DICT: Record<Locale, Record<string, string>> = {
   "zh-CN": {
     "app.name": "裁图大师",
     "app.tagline": "图片留白裁剪工具",
+
+    "topbar.theme": "切换主题",
+    "topbar.settings": "设置",
+
+    "settings.title": "设置",
+    "settings.appearance": "外观",
+    "settings.language": "语言",
+    "settings.theme": "主题",
+    "settings.theme.light": "浅色",
+    "settings.theme.dark": "深色",
+    "settings.theme.system": "跟随系统",
+    "settings.about": "关于",
+    "settings.close": "关闭",
   },
   "en-US": {
-    // 翻译留空 → t() 自动回退到 zh-CN;待 M6 国际化里程碑补齐。
+    "app.name": "TrimShot",
+    "app.tagline": "Image whitespace trimmer",
+
+    "topbar.theme": "Switch theme",
+    "topbar.settings": "Settings",
+
+    "settings.title": "Settings",
+    "settings.appearance": "Appearance",
+    "settings.language": "Language",
+    "settings.theme": "Theme",
+    "settings.theme.light": "Light",
+    "settings.theme.dark": "Dark",
+    "settings.theme.system": "Follow system",
+    "settings.about": "About",
+    "settings.close": "Close",
   },
 };
 
