@@ -29,6 +29,7 @@ const autoAllBtn = document.getElementById("auto-all-btn") as HTMLButtonElement;
 const resetAllBtn = document.getElementById("reset-all-btn") as HTMLButtonElement;
 const exportCurrentBtn = document.getElementById("export-current-btn") as HTMLButtonElement;
 const exportAllBtn = document.getElementById("export-all-btn") as HTMLButtonElement;
+const deleteOriginalCheckbox = document.getElementById("delete-original") as HTMLInputElement;
 
 let loading = false;
 let previewRaf = 0;
@@ -81,6 +82,12 @@ function init(): void {
   resetAllBtn.addEventListener("click", () => void resetAll());
   exportCurrentBtn.addEventListener("click", () => void exportCurrent());
   exportAllBtn.addEventListener("click", () => void exportAll());
+
+  deleteOriginalCheckbox.checked = store.output.deleteOriginal;
+  deleteOriginalCheckbox.addEventListener("change", () => {
+    store.output.deleteOriginal = deleteOriginalCheckbox.checked;
+    saveOutput();
+  });
 
   inspector.setOutput(store.output);
   updateStatusbar();
@@ -377,6 +384,17 @@ async function exportItem(item: QueueItem): Promise<string> {
   });
   item.status = "exported";
   setItemStatus(item.id, "exported");
+
+  // 可选:导出成功后删除源文件 + 从队列移除。
+  if (out.deleteOriginal) {
+    try {
+      await api.deleteFile(item.path);
+      await removeItem(item.id);
+    } catch (err) {
+      // 导出已成功,源删除失败 → 单独提示,不影响返回值。
+      toast(`原图删除失败:${item.name} — ${err}`, "error", 4000);
+    }
+  }
   return res.path;
 }
 
@@ -408,7 +426,10 @@ async function exportAll(): Promise<void> {
   exportCurrentBtn.disabled = true;
   let ok = 0;
   let fail = 0;
-  for (const item of store.items) {
+  // 快照一份:启用"导出后删除原图"时 exportItem 会调用 removeItem 改 store.items,
+  // 直接迭代会跳过元素。
+  const items = [...store.items];
+  for (const item of items) {
     try {
       await exportItem(item);
       ok++;

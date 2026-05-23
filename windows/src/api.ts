@@ -50,6 +50,11 @@ export function clearImages(): Promise<void> {
   return invoke("clear_images", {});
 }
 
+/** 删除磁盘上的源文件(导出后"删除原图"勾选触发)。 */
+export function deleteFile(path: string): Promise<void> {
+  return invoke("delete_file", { path });
+}
+
 const IMAGE_EXTS = ["png", "jpg", "jpeg", "webp", "bmp"];
 
 /** 系统多选文件对话框,返回选中的图片路径。 */

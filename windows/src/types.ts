@@ -76,6 +76,8 @@ export interface OutputConfig {
   naming: string;
   /** 输出目录;null 表示用各图同源目录下的 TrimShot 子文件夹 */
   outDir: string | null;
+  /** 导出成功后是否删除源文件(并从队列移除) */
+  deleteOriginal: boolean;
 }
 
 export type ThemePref = "light" | "dark" | "system";

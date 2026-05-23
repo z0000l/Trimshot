@@ -1022,6 +1022,31 @@ img {
   white-space: nowrap;
 }
 
+/* 底栏选项:导出后删除原图 */
+.status-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: var(--sp-2);
+  padding: 0 6px;
+  font-size: 12px;
+  color: var(--text-soft);
+  cursor: pointer;
+  user-select: none;
+  border-radius: var(--r-sm);
+  transition: color var(--dur-fast) var(--ease);
+}
+.status-check:hover {
+  color: var(--text);
+}
+.status-check input {
+  margin: 0;
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+
 /* ===== Toast ===== */
 .toast-root {
   position: fixed;

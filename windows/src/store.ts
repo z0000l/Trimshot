@@ -11,6 +11,7 @@ function loadOutput(): OutputConfig {
     jpgBg: "#ffffff",
     naming: "{name}_trimmed",
     outDir: null,
+    deleteOriginal: false,
   };
   try {
     const raw = localStorage.getItem(OUTPUT_KEY);

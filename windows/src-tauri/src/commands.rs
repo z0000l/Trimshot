@@ -205,6 +205,15 @@ pub fn clear_images(state: State<'_, AppState>) -> Result<(), String> {
     Ok(())
 }
 
+/// 删除源文件(导出后"删除原图"勾选触发)。
+///
+/// 仅做一次 `fs::remove_file`,失败原样回传 —— 前端给轻量提示即可,
+/// 不视为导出失败。
+#[tauri::command]
+pub fn delete_file(path: String) -> Result<(), String> {
+    std::fs::remove_file(&path).map_err(|e| format!("无法删除 {}:{e}", path))
+}
+
 /// 清洗文件名:替换 Windows 非法字符,去掉首尾空白与点,防止路径穿越。
 fn sanitize_file_name(name: &str) -> String {
     let cleaned: String = name
