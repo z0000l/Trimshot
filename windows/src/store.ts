@@ -1,11 +1,10 @@
 // 应用中心状态。
 
+import * as config from "./config";
 import type { OutputConfig, QueueItem } from "./types";
 
-const OUTPUT_KEY = "trimshot.output";
-
-function loadOutput(): OutputConfig {
-  const fallback: OutputConfig = {
+function defaultOutput(): OutputConfig {
+  return {
     format: "png",
     quality: 90,
     jpgBg: "#ffffff",
@@ -13,16 +12,11 @@ function loadOutput(): OutputConfig {
     outDir: null,
     deleteOriginal: false,
   };
-  try {
-    const raw = localStorage.getItem(OUTPUT_KEY);
-    if (raw) {
-      const saved = JSON.parse(raw) as Partial<OutputConfig>;
-      return { ...fallback, ...saved };
-    }
-  } catch {
-    /* 忽略损坏的存储 */
-  }
-  return fallback;
+}
+
+function loadOutput(): OutputConfig {
+  const saved = config.getValue<Partial<OutputConfig>>("output");
+  return saved ? { ...defaultOutput(), ...saved } : defaultOutput();
 }
 
 export const store: {
@@ -32,16 +26,18 @@ export const store: {
 } = {
   items: [],
   currentId: null,
-  output: loadOutput(),
+  // 占位默认,等 bootstrap 调用 reloadOutput() 再用 config 的值覆盖。
+  output: defaultOutput(),
 };
 
-/** 持久化导出配置(主题、默认参数的完整持久化在 M6)。 */
+/** bootstrap 阶段(config 读盘完成后)用 config 内容刷新 output。 */
+export function reloadOutput(): void {
+  store.output = loadOutput();
+}
+
+/** 持久化导出配置到 config 文件。 */
 export function saveOutput(): void {
-  try {
-    localStorage.setItem(OUTPUT_KEY, JSON.stringify(store.output));
-  } catch {
-    /* 存储不可用时静默 */
-  }
+  config.setValue("output", store.output as unknown as Record<string, unknown>);
 }
 
 export function currentItem(): QueueItem | null {

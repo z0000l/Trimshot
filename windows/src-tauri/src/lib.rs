@@ -32,6 +32,8 @@ pub fn run() {
             commands::remove_image,
             commands::clear_images,
             commands::delete_file,
+            commands::load_config,
+            commands::save_config,
         ])
         .run(tauri::generate_context!())
         .expect("运行 TrimShot 失败");

@@ -1,8 +1,8 @@
-// 主题管理:浅色 / 深色 / 跟随系统三态,偏好持久化到 localStorage。
+// 主题管理:浅色 / 深色 / 跟随系统三态,偏好持久化到 config 文件。
 
+import * as config from "./config";
 import type { ThemePref } from "./types";
 
-const STORE_KEY = "trimshot.theme";
 const ORDER: ThemePref[] = ["light", "dark", "system"];
 
 let pref: ThemePref = "system";
@@ -14,12 +14,10 @@ function apply(): void {
   document.documentElement.dataset.theme = effective;
 }
 
-/** 初始化:读取存储的偏好,监听系统主题变化。 */
+/** 初始化:从 config 读取偏好,监听系统主题变化。 */
 export function initTheme(): void {
-  const saved = localStorage.getItem(STORE_KEY) as ThemePref | null;
-  if (saved && ORDER.includes(saved)) {
-    pref = saved;
-  }
+  const saved = config.getValue<ThemePref>("theme");
+  if (saved && ORDER.includes(saved)) pref = saved;
   media.addEventListener("change", () => {
     if (pref === "system") apply();
   });
@@ -29,9 +27,7 @@ export function initTheme(): void {
 /** 在 浅色 → 深色 → 跟随系统 之间循环切换,返回新偏好。 */
 export function cycleTheme(): ThemePref {
   const next = ORDER[(ORDER.indexOf(pref) + 1) % ORDER.length];
-  pref = next;
-  localStorage.setItem(STORE_KEY, pref);
-  apply();
+  setTheme(next);
   return pref;
 }
 
@@ -43,11 +39,7 @@ export function getThemePref(): ThemePref {
 export function setTheme(next: ThemePref): void {
   if (!ORDER.includes(next)) return;
   pref = next;
-  try {
-    localStorage.setItem(STORE_KEY, pref);
-  } catch {
-    /* 存储不可用 */
-  }
+  config.setValue("theme", next);
   apply();
 }
 

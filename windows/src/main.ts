@@ -2,7 +2,8 @@
 
 import "./styles/app.css";
 
-import { store, currentItem, findItem, saveOutput } from "./store";
+import * as config from "./config";
+import { store, currentItem, findItem, saveOutput, reloadOutput } from "./store";
 import * as api from "./api";
 import { defaultParams } from "./types";
 import type { CropMode, CropRect, OutFormat, QueueItem, Rgba } from "./types";
@@ -531,4 +532,10 @@ function updateStatusbar(): void {
   exportAllBtn.disabled = empty;
 }
 
-init();
+// 启动:先读配置文件(主题 / 语言 / 导出参数),再初始化 UI。
+// 读盘失败也不阻塞 —— 用内置默认值继续。
+void (async () => {
+  await config.loadFromDisk();
+  reloadOutput();
+  init();
+})();

@@ -55,6 +55,16 @@ export function deleteFile(path: string): Promise<void> {
   return invoke("delete_file", { path });
 }
 
+/** 读取应用配置 JSON(%AppData%/com.trimshot.app/config.json)。 */
+export function loadConfig(): Promise<Record<string, unknown>> {
+  return invoke<Record<string, unknown>>("load_config");
+}
+
+/** 写入应用配置 JSON(整体覆盖)。 */
+export function saveConfig(data: Record<string, unknown>): Promise<void> {
+  return invoke("save_config", { data });
+}
+
 const IMAGE_EXTS = ["png", "jpg", "jpeg", "webp", "bmp"];
 
 /** 系统多选文件对话框,返回选中的图片路径。 */

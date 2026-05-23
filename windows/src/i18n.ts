@@ -8,7 +8,7 @@
 //   4. setLocale("en-US") 切换并持久化;
 //      onLocaleChange((loc) => ...) 订阅切换事件以重渲染动态 UI。
 
-const STORE_KEY = "trimshot.locale";
+import * as config from "./config";
 
 export type Locale = "zh-CN" | "en-US";
 
@@ -209,7 +209,7 @@ type Listener = (locale: Locale) => void;
 const listeners: Listener[] = [];
 
 export function initI18n(): void {
-  const saved = localStorage.getItem(STORE_KEY);
+  const saved = config.getValue<string>("locale");
   if (saved === "zh-CN" || saved === "en-US") current = saved;
   applyDom();
 }
@@ -217,11 +217,7 @@ export function initI18n(): void {
 export function setLocale(locale: Locale): void {
   if (locale === current) return;
   current = locale;
-  try {
-    localStorage.setItem(STORE_KEY, locale);
-  } catch {
-    /* 存储不可用 */
-  }
+  config.setValue("locale", locale);
   applyDom();
   for (const fn of listeners) fn(locale);
 }

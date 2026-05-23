@@ -5,7 +5,7 @@ use crate::image_io::{self, OutFormat};
 use crate::AppState;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 /// 编辑预览图最长边的上限(像素)。
 const PREVIEW_MAX_EDGE: u32 = 1800;
@@ -212,6 +212,39 @@ pub fn clear_images(state: State<'_, AppState>) -> Result<(), String> {
 #[tauri::command]
 pub fn delete_file(path: String) -> Result<(), String> {
     std::fs::remove_file(&path).map_err(|e| format!("无法删除 {}:{e}", path))
+}
+
+// ---- 应用配置(写入 %AppData%/com.trimshot.app/config.json) ----
+
+/// 读取应用配置 JSON。文件不存在时返回空对象。
+#[tauri::command]
+pub fn load_config(app: AppHandle) -> Result<serde_json::Value, String> {
+    let path = config_path(&app)?;
+    if !path.exists() {
+        return Ok(serde_json::Value::Object(serde_json::Map::new()));
+    }
+    let s = std::fs::read_to_string(&path)
+        .map_err(|e| format!("读取配置失败 {}:{e}", path.display()))?;
+    serde_json::from_str(&s).map_err(|e| format!("配置 JSON 解析失败:{e}"))
+}
+
+/// 写入应用配置 JSON。前端发完整对象过来,后端覆盖。
+#[tauri::command]
+pub fn save_config(app: AppHandle, data: serde_json::Value) -> Result<(), String> {
+    let path = config_path(&app)?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("无法创建配置目录:{e}"))?;
+    }
+    let s = serde_json::to_string_pretty(&data).map_err(|e| format!("序列化失败:{e}"))?;
+    std::fs::write(&path, s).map_err(|e| format!("写入配置失败 {}:{e}", path.display()))
+}
+
+fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("无法定位应用数据目录:{e}"))?;
+    Ok(dir.join("config.json"))
 }
 
 /// 清洗文件名:替换 Windows 非法字符,去掉首尾空白与点,防止路径穿越。
