@@ -21,11 +21,21 @@ export interface CropRect {
   height: number;
 }
 
+/** 逐行 / 逐列的有效像素边界,供拖拽吸附使用。哨兵 0xFFFFFFFF = 该行/列无内容。 */
+export interface SnapData {
+  rowMin: number[];
+  rowMax: number[];
+  colMin: number[];
+  colMax: number[];
+}
+
 export interface CropResult {
   detected: boolean;
   rect: CropRect;
   contentRect: CropRect;
   bgColor: Rgba;
+  /** 后端生成的拖拽吸附数据。 */
+  snap: SnapData;
 }
 
 /** 后端 load_image 返回的元信息 */
@@ -61,6 +71,8 @@ export interface QueueItem {
   manual: boolean;
   /** 自动采样得到的背景色(用于界面回显) */
   sampledBg: Rgba;
+  /** 拖拽吸附数据(detect 完成后填充) */
+  snap: SnapData | null;
   status: ItemStatus;
   error?: string;
 }

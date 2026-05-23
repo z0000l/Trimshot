@@ -1,6 +1,6 @@
-// 中间编辑区:工具栏 + 画布 + 红色裁剪框(八手柄拖拽)+ 缩放 / 平移。
+// 中间编辑区:工具栏 + 画布 + 红色裁剪框(八手柄拖拽)+ 缩放 / 平移 + 内容边吸附。
 
-import type { CropMode, CropParams, CropRect, Rgba } from "../types";
+import type { CropMode, CropParams, CropRect, Rgba, SnapData } from "../types";
 import { clamp, hexToRgb, rgbToHex } from "../util";
 
 export interface EditorHandlers {
@@ -21,6 +21,10 @@ const STAGE_PAD = 16;
 const ZOOM_STEP = 1.2;
 /** 最大缩放:相对 1:1 与适应缩放中较大者的倍数 */
 const MAX_ZOOM_FACTOR = 8;
+/** 吸附触发的屏幕距离阈值(显示像素);转 image px 时除以 scale */
+const SNAP_RANGE_PX = 10;
+/** 后端 SnapData 中"该行/列无有效像素"的哨兵值(对应 Rust 的 u32::MAX) */
+const SNAP_SENTINEL = 0xffffffff;
 
 const stage = document.getElementById("editor-stage") as HTMLElement;
 const view = document.getElementById("editor-view") as HTMLElement;
@@ -30,6 +34,7 @@ const dimsEl = document.getElementById("crop-dims") as HTMLElement;
 const messageEl = document.getElementById("editor-message") as HTMLElement;
 const coordReadout = document.getElementById("coord-readout") as HTMLElement;
 const sizeReadout = document.getElementById("size-readout") as HTMLElement;
+const snapPill = document.getElementById("snap-pill") as HTMLElement;
 
 const modeSeg = document.getElementById("mode-seg") as HTMLElement;
 const redetectBtn = document.getElementById("redetect-btn") as HTMLButtonElement;
@@ -64,6 +69,10 @@ let spaceHeld = false;
 /** 是否正在平移拖拽 */
 let panning = false;
 let resizeRaf = 0;
+/** 当前图片的吸附数据(null = 还没检测出来) */
+let snap: SnapData | null = null;
+/** 是否暂时关闭吸附(按住 Shift) */
+let snapDisabled = false;
 
 export function mountEditor(h: EditorHandlers): void {
   handlers = h;
@@ -112,7 +121,7 @@ export function mountEditor(h: EditorHandlers): void {
 
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
-  window.addEventListener("blur", releaseSpace);
+  window.addEventListener("blur", onBlur);
   window.addEventListener("resize", onResize);
 }
 
@@ -123,6 +132,7 @@ export function setImage(opts: { preview: string; width: number; height: number 
   hasImage = true;
   frame.hidden = false;
   fitMode = true; // 换图回到"适应窗口"
+  snap = null; // 等下一次 setSnap 注入新图的吸附数据
 
   view.classList.add("is-switching");
   const reveal = () => view.classList.remove("is-switching");
@@ -138,6 +148,11 @@ export function setImage(opts: { preview: string; width: number; height: number 
 export function setRect(r: CropRect): void {
   rect = clampRect(r);
   positionFrame();
+}
+
+/** 设置当前图片的吸附数据(detect 返回的 snap 字段;无数据时传 null)。 */
+export function setSnap(s: SnapData | null): void {
+  snap = s;
 }
 
 /** 同步工具栏控件到给定参数。 */
@@ -278,7 +293,7 @@ function onWheel(e: WheelEvent): void {
   setScaleAround(scale * factor, e.clientX - r.left, e.clientY - r.top);
 }
 
-// ---- 平移 ----
+// ---- 平移 / 键盘修饰键 ----
 
 function onStagePointerDown(e: PointerEvent): void {
   if (!hasImage || panning) return;
@@ -319,22 +334,42 @@ function onStagePointerDown(e: PointerEvent): void {
 }
 
 function onKeyDown(e: KeyboardEvent): void {
-  if (e.code !== "Space" || spaceHeld) return;
-  const t = e.target as HTMLElement | null;
-  if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
-  spaceHeld = true;
-  stage.classList.add("is-space");
-  e.preventDefault(); // 阻止空格滚动 / 触发聚焦的按钮
+  // Shift:临时关闭吸附 + 弹出长驻提示条
+  if (e.key === "Shift" && !snapDisabled) {
+    snapDisabled = true;
+    snapPill.hidden = false;
+  }
+  // 空格:临时平移模式
+  if (e.code === "Space" && !spaceHeld) {
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+    spaceHeld = true;
+    stage.classList.add("is-space");
+    e.preventDefault(); // 阻止空格滚动 / 触发聚焦的按钮
+  }
 }
 
 function onKeyUp(e: KeyboardEvent): void {
+  if (e.key === "Shift") releaseShift();
   if (e.code === "Space") releaseSpace();
+}
+
+function onBlur(): void {
+  // 焦点离开窗口时一并清掉修饰键状态,避免松手没被监听到。
+  releaseSpace();
+  releaseShift();
 }
 
 function releaseSpace(): void {
   if (!spaceHeld) return;
   spaceHeld = false;
   stage.classList.remove("is-space");
+}
+
+function releaseShift(): void {
+  if (!snapDisabled) return;
+  snapDisabled = false;
+  snapPill.hidden = true;
 }
 
 // ---- 裁剪框拖拽 ----
@@ -406,10 +441,111 @@ function setFill(slider: HTMLInputElement): void {
   slider.style.setProperty("--fill", `${pct}%`);
 }
 
+// ---- 吸附 ----
+//
+// 后端 detect 返回的 SnapData 给出每一行最左/最右、每一列最上/最下的
+// 有效像素位置。拖拽时落点离这些边界小于阈值就吸过去 —— 大留白里自由穿
+// 过,接近内容时轻轻贴住。按住 Shift 全局禁用,松开恢复。
+
+/** 在 SnapData 的某段索引区间内取最小有效像素位置(无内容返回 -1)。 */
+function rangeMin(arr: number[], lo: number, hi: number): number {
+  const a = Math.max(0, Math.floor(lo));
+  const b = Math.min(arr.length, Math.ceil(hi));
+  let best = -1;
+  for (let i = a; i < b; i++) {
+    const v = arr[i];
+    if (v === SNAP_SENTINEL) continue;
+    if (best < 0 || v < best) best = v;
+  }
+  return best;
+}
+
+function rangeMax(arr: number[], lo: number, hi: number): number {
+  const a = Math.max(0, Math.floor(lo));
+  const b = Math.min(arr.length, Math.ceil(hi));
+  let best = -1;
+  for (let i = a; i < b; i++) {
+    const v = arr[i];
+    if (v === SNAP_SENTINEL) continue;
+    if (v > best) best = v;
+  }
+  return best;
+}
+
+/** 当前缩放下的吸附阈值,换算到原图像素。 */
+function snapRangePx(): number {
+  return SNAP_RANGE_PX / Math.max(scale, 1e-6);
+}
+
+/** 左边吸附到行内最左侧内容(若在阈值内)。 */
+function snapLeft(pos: number, top: number, bottom: number): number {
+  if (!snap || snapDisabled) return pos;
+  const target = rangeMin(snap.rowMin, top, bottom);
+  if (target < 0) return pos;
+  return Math.abs(pos - target) < snapRangePx() ? target : pos;
+}
+function snapRight(pos: number, top: number, bottom: number): number {
+  if (!snap || snapDisabled) return pos;
+  const target = rangeMax(snap.rowMax, top, bottom);
+  if (target < 0) return pos;
+  // 右边界为开区间,目标 = 最右像素 + 1
+  return Math.abs(pos - (target + 1)) < snapRangePx() ? target + 1 : pos;
+}
+function snapTop(pos: number, left: number, right: number): number {
+  if (!snap || snapDisabled) return pos;
+  const target = rangeMin(snap.colMin, left, right);
+  if (target < 0) return pos;
+  return Math.abs(pos - target) < snapRangePx() ? target : pos;
+}
+function snapBottom(pos: number, left: number, right: number): number {
+  if (!snap || snapDisabled) return pos;
+  const target = rangeMax(snap.colMax, left, right);
+  if (target < 0) return pos;
+  return Math.abs(pos - (target + 1)) < snapRangePx() ? target + 1 : pos;
+}
+
 function moveRect(start: CropRect, dx: number, dy: number): CropRect {
+  let left = start.x + dx;
+  let top = start.y + dy;
+  let right = left + start.width;
+  let bottom = top + start.height;
+
+  // 整框平移:四条边各算一次吸附目标,X / Y 轴各选最近的应用一次。
+  if (snap && !snapDisabled) {
+    const r = snapRangePx();
+    const sL = rangeMin(snap.rowMin, top, bottom);
+    const sR = rangeMax(snap.rowMax, top, bottom);
+    let dxAdj: number | null = null;
+    if (sL >= 0 && Math.abs(left - sL) < r) dxAdj = sL - left;
+    if (sR >= 0) {
+      const cand = sR + 1 - right;
+      if (Math.abs(cand) < r && (dxAdj === null || Math.abs(cand) < Math.abs(dxAdj))) {
+        dxAdj = cand;
+      }
+    }
+    if (dxAdj !== null) {
+      left += dxAdj;
+      right += dxAdj;
+    }
+    const sT = rangeMin(snap.colMin, left, right);
+    const sB = rangeMax(snap.colMax, left, right);
+    let dyAdj: number | null = null;
+    if (sT >= 0 && Math.abs(top - sT) < r) dyAdj = sT - top;
+    if (sB >= 0) {
+      const cand = sB + 1 - bottom;
+      if (Math.abs(cand) < r && (dyAdj === null || Math.abs(cand) < Math.abs(dyAdj))) {
+        dyAdj = cand;
+      }
+    }
+    if (dyAdj !== null) {
+      top += dyAdj;
+      bottom += dyAdj;
+    }
+  }
+
   return {
-    x: clamp(Math.round(start.x + dx), 0, imgW - start.width),
-    y: clamp(Math.round(start.y + dy), 0, imgH - start.height),
+    x: clamp(Math.round(left), 0, imgW - start.width),
+    y: clamp(Math.round(top), 0, imgH - start.height),
     width: start.width,
     height: start.height,
   };
@@ -424,6 +560,12 @@ function resizeRect(start: CropRect, handle: string, dx: number, dy: number): Cr
   if (handle.includes("e")) right = start.x + start.width + dx;
   if (handle.includes("n")) top = start.y + dy;
   if (handle.includes("s")) bottom = start.y + start.height + dy;
+
+  // 仅对正在被拖的边吸附 —— 垂直边按当前竖向区间,水平边按当前横向区间。
+  if (handle.includes("w")) left = snapLeft(left, top, bottom);
+  if (handle.includes("e")) right = snapRight(right, top, bottom);
+  if (handle.includes("n")) top = snapTop(top, left, right);
+  if (handle.includes("s")) bottom = snapBottom(bottom, left, right);
 
   const minW = Math.min(MIN_SIZE, imgW);
   const minH = Math.min(MIN_SIZE, imgH);

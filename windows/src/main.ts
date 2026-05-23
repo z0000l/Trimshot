@@ -163,6 +163,7 @@ async function loadItem(path: string): Promise<QueueItem> {
     detected: false,
     manual: false,
     sampledBg: [255, 255, 255, 255],
+    snap: null,
     status: "pending",
   };
 }
@@ -188,6 +189,7 @@ async function selectItem(id: string): Promise<void> {
   editor.setImage({ preview: item.preview, width: item.width, height: item.height });
   editor.setParams(item.params);
   editor.setRect(item.rect);
+  editor.setSnap(item.snap);
   inspector.renderPreview(item);
 
   if (!item.detected && item.status === "pending") {
@@ -205,6 +207,7 @@ async function runDetect(item: QueueItem): Promise<void> {
     item.rect = result.rect;
     item.detected = result.detected;
     item.sampledBg = result.bgColor;
+    item.snap = result.snap;
     item.manual = false;
     item.status = result.detected ? "ready" : "error";
     item.error = result.detected ? undefined : "未检测到主体";
@@ -212,6 +215,7 @@ async function runDetect(item: QueueItem): Promise<void> {
     if (item.id === store.currentId) {
       editor.setRect(item.rect);
       editor.setSampledBg(item.sampledBg);
+      editor.setSnap(item.snap);
       editor.showMessage(result.detected ? null : NOT_DETECTED_MSG);
       inspector.renderPreview(item);
     }

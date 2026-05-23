@@ -60,6 +60,35 @@ impl CropRect {
     }
 }
 
+/// 拖拽吸附用的逐行 / 逐列有效像素边界。
+///
+/// 仅记录主体连通域内的像素 —— 远处的小孤岛(已被 [`dominant_bbox`]
+/// 过滤掉)不会污染这里的数据。哨兵 `u32::MAX` 表示该行 / 列在主体范围
+/// 内没有有效像素。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapData {
+    /// 长度 = 图高;每一行最左侧的有效像素 x
+    pub row_min: Vec<u32>,
+    /// 长度 = 图高;每一行最右侧的有效像素 x
+    pub row_max: Vec<u32>,
+    /// 长度 = 图宽;每一列最上方的有效像素 y
+    pub col_min: Vec<u32>,
+    /// 长度 = 图宽;每一列最下方的有效像素 y
+    pub col_max: Vec<u32>,
+}
+
+impl SnapData {
+    fn empty(w: u32, h: u32) -> Self {
+        Self {
+            row_min: vec![u32::MAX; h as usize],
+            row_max: vec![u32::MAX; h as usize],
+            col_min: vec![u32::MAX; w as usize],
+            col_max: vec![u32::MAX; w as usize],
+        }
+    }
+}
+
 /// 裁剪检测结果。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -72,6 +101,8 @@ pub struct CropResult {
     pub content_rect: CropRect,
     /// 实际采用的背景色 `[r, g, b, a]`。
     pub bg_color: [u8; 4],
+    /// 拖拽吸附用的逐行 / 逐列有效像素边界。
+    pub snap: SnapData,
 }
 
 /// 入口:根据参数检测裁剪矩形。
@@ -83,6 +114,7 @@ pub fn detect_crop(img: &RgbaImage, params: &CropParams) -> CropResult {
             rect: CropRect::full(w, h),
             content_rect: CropRect::full(w, h),
             bg_color: [0, 0, 0, 0],
+            snap: SnapData::empty(w, h),
         };
     }
     match params.mode {
@@ -114,11 +146,13 @@ fn detect_solid(img: &RgbaImage, params: &CropParams) -> CropResult {
     }
 
     // 连通域分析:只取"主体",丢弃远处的小孤岛(水印 / 角标 / 孤立噪点)。
-    match dominant_bbox(&mask, wi, hi) {
+    let bbox = dominant_bbox(&mask, wi, hi);
+    let snap = snap_data(&mask, wi, hi, bbox);
+    match bbox {
         Some((min_x, min_y, max_x, max_y)) => {
-            finalize(w, h, true, min_x, min_y, max_x, max_y, params.padding, bg)
+            finalize(w, h, true, min_x, min_y, max_x, max_y, params.padding, bg, snap)
         }
-        None => finalize(w, h, false, 0, 0, 0, 0, params.padding, bg),
+        None => finalize(w, h, false, 0, 0, 0, 0, params.padding, bg, snap),
     }
 }
 
@@ -153,6 +187,7 @@ fn detect_smart(img: &RgbaImage, params: &CropParams) -> CropResult {
     }
     let at = |x: usize, y: usize| -> f32 { lum[y * wi + x] };
 
+    let mut mask = vec![false; wi * hi];
     let mut min_x = w;
     let mut min_y = h;
     let mut max_x = 0u32;
@@ -170,6 +205,7 @@ fn detect_smart(img: &RgbaImage, params: &CropParams) -> CropResult {
             if mag > threshold {
                 let xu = x as u32;
                 let yu = y as u32;
+                mask[y * wi + x] = true;
                 found = true;
                 if xu < min_x {
                     min_x = xu;
@@ -187,7 +223,9 @@ fn detect_smart(img: &RgbaImage, params: &CropParams) -> CropResult {
         }
     }
 
-    finalize(w, h, found, min_x, min_y, max_x, max_y, params.padding, bg)
+    let bbox = if found { Some((min_x, min_y, max_x, max_y)) } else { None };
+    let snap = snap_data(&mask, wi, hi, bbox);
+    finalize(w, h, found, min_x, min_y, max_x, max_y, params.padding, bg, snap)
 }
 
 /// 由内容包围盒 + padding 组装最终结果。
@@ -202,6 +240,7 @@ fn finalize(
     max_y: u32,
     padding: u32,
     bg: [u8; 4],
+    snap: SnapData,
 ) -> CropResult {
     if !found {
         return CropResult {
@@ -209,6 +248,7 @@ fn finalize(
             rect: CropRect::full(w, h),
             content_rect: CropRect::full(w, h),
             bg_color: bg,
+            snap,
         };
     }
     // 紧致内容包围盒(min/max 均为含端点像素索引)。
@@ -234,6 +274,7 @@ fn finalize(
         rect,
         content_rect: content,
         bg_color: bg,
+        snap,
     }
 }
 
@@ -344,6 +385,41 @@ fn dominant_bbox(mask: &[bool], w: usize, h: usize) -> Option<(u32, u32, u32, u3
         }
     }
     Some((min_x, min_y, max_x, max_y))
+}
+
+/// 由掩码与主体包围盒生成逐行 / 逐列的有效像素边界 —— 拖拽吸附用。
+///
+/// 只扫描 bbox 范围内的 mask=true 像素 —— 主体外的小孤岛已被
+/// [`dominant_bbox`] 排除,不会污染吸附数据。
+/// bbox = None(无内容)时返回全哨兵的空表。
+fn snap_data(mask: &[bool], w: usize, h: usize, bbox: Option<(u32, u32, u32, u32)>) -> SnapData {
+    let mut row_min = vec![u32::MAX; h];
+    let mut row_max = vec![u32::MAX; h];
+    let mut col_min = vec![u32::MAX; w];
+    let mut col_max = vec![u32::MAX; w];
+    if let Some((min_x, min_y, max_x, max_y)) = bbox {
+        for y in (min_y as usize)..=(max_y as usize) {
+            for x in (min_x as usize)..=(max_x as usize) {
+                if mask[y * w + x] {
+                    let xu = x as u32;
+                    let yu = y as u32;
+                    if row_min[y] == u32::MAX || xu < row_min[y] {
+                        row_min[y] = xu;
+                    }
+                    if row_max[y] == u32::MAX || xu > row_max[y] {
+                        row_max[y] = xu;
+                    }
+                    if col_min[x] == u32::MAX || yu < col_min[x] {
+                        col_min[x] = yu;
+                    }
+                    if col_max[x] == u32::MAX || yu > col_max[x] {
+                        col_max[x] = yu;
+                    }
+                }
+            }
+        }
+    }
+    SnapData { row_min, row_max, col_min, col_max }
 }
 
 /// 对四个角各取一小块采样,推断背景色。
@@ -595,6 +671,24 @@ mod tests {
         let r = detect_crop(&img, &solid(10.0, 0));
         assert!(r.detected);
         assert_eq!(r.content_rect, CropRect { x: 10, y: 10, width: 80, height: 80 });
+    }
+
+    #[test]
+    fn snap_data_records_subject_edges() {
+        // 80×80 白底,中间画 30..50 × 30..50 黑方块。
+        let img = img_with_rect(80, 80, [255, 255, 255, 255], 30, 30, 20, 20, [0, 0, 0, 255]);
+        let r = detect_crop(&img, &solid(10.0, 0));
+        assert!(r.detected);
+        // 主体内的行:30..50 的每一行最左是 30、最右是 49。
+        assert_eq!(r.snap.row_min[40], 30);
+        assert_eq!(r.snap.row_max[40], 49);
+        assert_eq!(r.snap.col_min[40], 30);
+        assert_eq!(r.snap.col_max[40], 49);
+        // 主体外的行:全是哨兵。
+        assert_eq!(r.snap.row_min[0], u32::MAX);
+        assert_eq!(r.snap.row_max[0], u32::MAX);
+        assert_eq!(r.snap.col_min[0], u32::MAX);
+        assert_eq!(r.snap.col_max[0], u32::MAX);
     }
 
     #[test]

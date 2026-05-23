@@ -1096,6 +1096,36 @@ img {
   background: var(--accent);
 }
 
+/* 长驻提示条 —— Shift 按下时持续提醒"已暂停吸附" */
+.snap-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 10px 16px;
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-3);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  animation: toast-in var(--dur-slow) var(--spring);
+}
+.snap-pill[hidden] {
+  display: none;
+}
+.snap-pill__icon {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--text-soft);
+  font-size: 12px;
+  flex: 0 0 auto;
+}
+
 /* ===== 动效关键帧 ===== */
 @keyframes card-in {
   from {
