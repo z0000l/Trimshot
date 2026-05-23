@@ -2,6 +2,7 @@
 
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { pickFiles } from "../api";
+import { t } from "../i18n";
 
 export interface DropHandlers {
   onFiles(paths: string[]): void;
@@ -58,7 +59,7 @@ async function setupTauriDragDrop(): Promise<void> {
 
 function showOverlay(count?: number): void {
   if (count !== undefined) {
-    overlayText.textContent = count > 0 ? `松手即添加 ${count} 项` : "松手即添加图片";
+    overlayText.textContent = count > 0 ? t("overlay.dropN", { n: count }) : t("overlay.drop");
   }
   overlay.classList.add("is-active");
 }

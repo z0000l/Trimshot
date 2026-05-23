@@ -7,7 +7,7 @@ import * as api from "./api";
 import { defaultParams } from "./types";
 import type { CropMode, CropRect, OutFormat, QueueItem, Rgba } from "./types";
 import { initTheme, cycleTheme, themeLabel } from "./theme";
-import { initI18n } from "./i18n";
+import { initI18n, onLocaleChange, t } from "./i18n";
 import * as settings from "./ui/settings";
 import { toast } from "./ui/toast";
 import { mountQueue, renderQueue, setSelected, setItemStatus } from "./ui/queue";
@@ -16,7 +16,6 @@ import * as inspector from "./ui/inspector";
 import { mountDropzone } from "./ui/dropzone";
 import { baseName, debounce, hexToRgb } from "./util";
 
-const NOT_DETECTED_MSG = "未检测到主体 —— 试着调高容差,或直接拖动裁剪框手动框选";
 /** 批量导出并发任务池上限 */
 const EXPORT_CONCURRENCY = 4;
 
@@ -93,6 +92,9 @@ function init(): void {
 
   inspector.setOutput(store.output);
   updateStatusbar();
+
+  // 语言切换时,主进度条文字也需要按新 locale 重渲。
+  onLocaleChange(() => updateStatusbar());
 }
 
 // ============ 文件加载 ============
@@ -108,7 +110,7 @@ async function addPaths(rawPaths: string[]): Promise<void> {
       paths = rawPaths;
     }
     if (paths.length === 0) {
-      toast("未找到可用的图片文件", "info");
+      toast(t("toast.noFiles"), "info");
       return;
     }
 
@@ -126,10 +128,10 @@ async function addPaths(rawPaths: string[]): Promise<void> {
     }
 
     if (added === 0) {
-      if (failed > 0) toast(`${failed} 个文件无法加载`, "error");
+      if (failed > 0) toast(t("toast.loadFail", { n: failed }), "error");
       return;
     }
-    if (failed > 0) toast(`${failed} 个文件无法加载,已跳过`, "info");
+    if (failed > 0) toast(t("toast.loadFailSkip", { n: failed }), "info");
 
     renderQueue(store.items, store.currentId);
     showWorkspace();
@@ -197,7 +199,7 @@ async function selectItem(id: string): Promise<void> {
   if (!item.detected && item.status === "pending") {
     await runDetect(item);
   } else {
-    editor.showMessage(item.status === "error" && !item.manual ? NOT_DETECTED_MSG : null);
+    editor.showMessage(item.status === "error" && !item.manual ? t("editor.notDetected") : null);
     editor.setSampledBg(item.sampledBg);
     updateStatusbar();
   }
@@ -218,7 +220,7 @@ async function runDetect(item: QueueItem): Promise<void> {
       editor.setRect(item.rect);
       editor.setSampledBg(item.sampledBg);
       editor.setSnap(item.snap);
-      editor.showMessage(result.detected ? null : NOT_DETECTED_MSG);
+      editor.showMessage(result.detected ? null : t("editor.notDetected"));
       inspector.renderPreview(item);
     }
     setItemStatus(item.id, item.status);
@@ -228,7 +230,7 @@ async function runDetect(item: QueueItem): Promise<void> {
     item.error = String(err);
     setItemStatus(item.id, "error");
     if (item.id === store.currentId) {
-      editor.showMessage(`检测失败:${err}`);
+      editor.showMessage(t("editor.detectFail", { err: String(err) }));
     }
     updateStatusbar();
   }
@@ -348,7 +350,7 @@ function onApplyAll(): void {
       bgColor: src.bgColor ? [...src.bgColor] : null,
     };
   }
-  toast(`已把当前参数应用到 ${store.items.length} 张`, "success");
+  toast(t("toast.applyAll", { n: store.items.length }), "success");
   void detectAll();
 }
 
@@ -357,7 +359,7 @@ function onApplyAll(): void {
 async function autoAll(): Promise<void> {
   if (store.items.length === 0) return;
   await detectAll();
-  toast("已对全部图片重新自动裁剪", "success");
+  toast(t("toast.autoAll"), "success");
 }
 
 async function resetAll(): Promise<void> {
@@ -369,7 +371,7 @@ async function resetAll(): Promise<void> {
   const cur = currentItem();
   if (cur) editor.setParams(cur.params);
   await detectAll();
-  toast("已重置全部图片的参数", "info");
+  toast(t("toast.resetAll"), "info");
 }
 
 // ============ 导出 ============
@@ -400,7 +402,7 @@ async function exportItem(item: QueueItem): Promise<string> {
       await removeItem(item.id);
     } catch (err) {
       // 导出已成功,源删除失败 → 单独提示,不影响返回值。
-      toast(`原图删除失败:${item.name} — ${err}`, "error", 4000);
+      toast(t("toast.deleteFail", { name: item.name, err: String(err) }), "error", 4000);
     }
   }
   return res.path;
@@ -418,11 +420,11 @@ async function exportCurrent(): Promise<void> {
   try {
     const path = await exportItem(item);
     updateStatusbar();
-    toast(`已导出 ${item.name} → ${path}`, "success", 4200);
+    toast(t("toast.exportOne", { name: item.name, path }), "success", 4200);
   } catch (err) {
     item.status = "error";
     setItemStatus(item.id, "error");
-    toast(`导出失败:${err}`, "error");
+    toast(t("toast.exportFail", { err: String(err) }), "error");
   } finally {
     exportCurrentBtn.disabled = false;
   }
@@ -461,9 +463,9 @@ async function exportAll(): Promise<void> {
   exportAllBtn.disabled = false;
   exportCurrentBtn.disabled = false;
   if (fail === 0) {
-    toast(`已导出全部 ${ok} 张`, "success", 4200);
+    toast(t("toast.exportAllOk", { n: ok }), "success", 4200);
   } else {
-    toast(`导出完成:成功 ${ok} 张,失败 ${fail} 张`, ok > 0 ? "info" : "error");
+    toast(t("toast.exportAllMixed", { ok, fail }), ok > 0 ? "info" : "error");
   }
 }
 
@@ -519,7 +521,7 @@ function updateStatusbar(): void {
   const done = store.items.filter(
     (i) => i.status === "ready" || i.status === "exporting" || i.status === "exported",
   ).length;
-  progressText.textContent = `${done} / ${total} 已就绪`;
+  progressText.textContent = t("status.progress", { done, total });
   progressFill.style.width = total > 0 ? `${(done / total) * 100}%` : "0%";
 
   const empty = total === 0;

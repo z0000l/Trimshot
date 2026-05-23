@@ -1,6 +1,7 @@
 // 左侧文件队列。
 
 import type { ItemStatus, QueueItem } from "../types";
+import { t } from "../i18n";
 
 export interface QueueHandlers {
   onSelect(id: string): void;
@@ -16,13 +17,7 @@ const clearBtn = document.getElementById("queue-clear") as HTMLButtonElement;
 
 let handlers: QueueHandlers;
 
-const STATUS_LABEL: Record<ItemStatus, string> = {
-  pending: "待处理",
-  ready: "已就绪",
-  exporting: "导出中…",
-  exported: "已导出",
-  error: "出错",
-};
+// 状态图标(纯字符无翻译);文字 label 走 i18n。
 const STATUS_ICON: Record<ItemStatus, string> = {
   pending: "",
   ready: "●",
@@ -86,8 +81,9 @@ export function renderQueue(items: QueueItem[], currentId: string | null): void 
     const remove = document.createElement("button");
     remove.className = "queue-card__remove";
     remove.textContent = "×";
-    remove.title = "移除";
-    remove.setAttribute("aria-label", `移除 ${item.name}`);
+    remove.title = t("queue.removeTitle");
+    remove.dataset.i18nTitle = "queue.removeTitle";
+    remove.setAttribute("aria-label", t("queue.removeOf", { name: item.name }));
 
     card.append(thumb, meta, status, remove);
     listEl.appendChild(card);
@@ -115,7 +111,9 @@ function makeStatusDot(status: ItemStatus): HTMLElement {
   const dot = document.createElement("span");
   dot.className = `status-dot status-dot--${status}`;
   dot.textContent = STATUS_ICON[status];
-  dot.title = STATUS_LABEL[status];
+  const k = `queue.status.${status}`;
+  dot.dataset.i18nTitle = k; // 语言切换时 applyDom 自动同步 title
+  dot.title = t(k);
   return dot;
 }
 

@@ -2,6 +2,7 @@
 
 import type { CropMode, CropParams, CropRect, Rgba, SnapData } from "../types";
 import { clamp, hexToRgb, rgbToHex } from "../util";
+import { onLocaleChange, t } from "../i18n";
 
 export interface EditorHandlers {
   onModeChange(mode: CropMode): void;
@@ -123,6 +124,11 @@ export function mountEditor(h: EditorHandlers): void {
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", onBlur);
   window.addEventListener("resize", onResize);
+
+  // 语言切换时刷新底部读数(裁剪坐标 / 输出 ...)。
+  onLocaleChange(() => {
+    if (hasImage) positionFrame();
+  });
 }
 
 /** 切换显示一张图片。 */
@@ -420,8 +426,8 @@ function positionFrame(): void {
   frame.style.height = `${rect.height * scale}px`;
   dimsEl.textContent = `${rect.width} × ${rect.height}`;
   coordReadout.textContent =
-    `裁剪坐标 (${rect.x}, ${rect.y}) → (${rect.x + rect.width}, ${rect.y + rect.height})`;
-  sizeReadout.textContent = `输出 ${rect.width} × ${rect.height} px`;
+    `${t("editor.coord")} (${rect.x}, ${rect.y}) → (${rect.x + rect.width}, ${rect.y + rect.height})`;
+  sizeReadout.textContent = `${t("editor.output")} ${rect.width} × ${rect.height} px`;
 }
 
 function clampRect(r: CropRect): CropRect {

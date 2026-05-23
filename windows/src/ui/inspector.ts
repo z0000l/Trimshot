@@ -3,6 +3,7 @@
 import type { OutFormat, OutputConfig, QueueItem } from "../types";
 import { store } from "../store";
 import { clamp } from "../util";
+import { onLocaleChange, t } from "../i18n";
 
 export interface InspectorHandlers {
   onFormatChange(format: OutFormat): void;
@@ -30,6 +31,8 @@ const outdirText = document.getElementById("outdir-text") as HTMLElement;
 const applyAllBtn = document.getElementById("apply-all-btn") as HTMLButtonElement;
 
 let handlers: InspectorHandlers;
+/** 记最近一次 setOutput 的配置,供 i18n 切换时重新渲染。 */
+let lastOutput: OutputConfig | null = null;
 
 export function mountInspector(h: InspectorHandlers): void {
   handlers = h;
@@ -50,10 +53,16 @@ export function mountInspector(h: InspectorHandlers): void {
   namingInput.addEventListener("input", () => handlers.onNamingChange(namingInput.value));
   outdirBtn.addEventListener("click", () => handlers.onPickOutDir());
   applyAllBtn.addEventListener("click", () => handlers.onApplyAll());
+
+  // 语言切换时刷新动态字串(输出目录占位、title 提示)。
+  onLocaleChange(() => {
+    if (lastOutput) setOutput(lastOutput);
+  });
 }
 
 /** 同步参数面板控件到给定配置。 */
 export function setOutput(o: OutputConfig): void {
+  lastOutput = o;
   for (const btn of formatSeg.querySelectorAll<HTMLElement>(".seg__btn")) {
     btn.classList.toggle("is-active", btn.dataset.format === o.format);
   }
@@ -67,8 +76,8 @@ export function setOutput(o: OutputConfig): void {
   jpgbgColor.value = o.jpgBg;
   namingInput.value = o.naming;
 
-  outdirText.textContent = o.outDir ?? "同源目录 / TrimShot";
-  outdirBtn.title = o.outDir ?? "未指定时:导出到各图同源目录下的 TrimShot 子文件夹";
+  outdirText.textContent = o.outDir ?? t("inspector.outDirPlaceholder");
+  outdirBtn.title = o.outDir ?? t("inspector.outDirUnset");
 }
 
 /** 重绘导出预览。 */
