@@ -9,7 +9,7 @@ Windows 端基于 **Tauri 2.x**(Rust 后端 + Vanilla TypeScript 前端)。
 
 ## 当前进度
 
-已完成里程碑 **M1 → M5**:
+里程碑 **M1 → M6 全部完成**:
 
 - **M1 算法核心** — `src-tauri/src/crop.rs`,模式 A(纯色 / 透明留白裁剪)
   纯函数实现,附 14 个单元测试。连通域分析取最大主体,自动丢弃远处的小孤岛
@@ -22,12 +22,13 @@ Windows 端基于 **Tauri 2.x**(Rust 后端 + Vanilla TypeScript 前端)。
   进度条边导出边走。
 - **M5 智能识别加强** — 模式 B 在 Sobel 之后加 3×3 形态学膨胀,
   再复用模式 A 的连通域分析,自动去噪。
+- **M6 打磨** — 设置弹层(语言 / 主题 / 关于)、中英文 i18n 实时切换
+  (全部可见文字都翻译)、配置持久化到 `%AppData%/com.trimshot.app/config.json`
+  并自动从旧版 localStorage 迁移。
 
 附加项(详见 git log):拖拽吸附到主体边界(Shift 暂停)、导出后可选
-删除原图、中文名「裁图大师」+ i18n 占位、PolyForm Noncommercial 许可、
+删除原图、中文名「裁图大师」、PolyForm Noncommercial 许可、
 GitHub Actions 自动出绿色版。
-
-后续里程碑(M6 打磨)见文末。
 
 ---
 
@@ -155,10 +156,8 @@ windows/
 
 ---
 
-## 已知限制 / 后续里程碑
+## 已知限制
 
-- 设置持久化目前用 `localStorage`(主题、导出配置);M6 改为本地配置文件。
-- 顶栏“设置”按钮为占位;设置面板在 M6。
 - WebP 导出为无损;JPG 导出按所选背景色合成不透明底。
 - 模式 B 在大图(数千万像素)上首次检测约 0.5~1s(debug 构建);
   release 构建快 5~10×,日常使用无感。
