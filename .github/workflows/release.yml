@@ -1,0 +1,90 @@
+name: Release
+
+# 触发:推一个 `vX.Y.Z` 形式的 tag —— 比如 `git tag v0.3.1 && git push origin v0.3.1`。
+# Tag 后的数字必须与 windows/package.json 的 version 一致(后面 workflow 会校验)。
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch: # 也允许手动触发(从 Actions 页面)
+
+# 给 softprops/action-gh-release 写发布需要的权限。
+permissions:
+  contents: write
+
+jobs:
+  build-portable:
+    name: Build Windows portable exe
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: windows
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: windows/package-lock.json
+
+      - name: Setup Rust (stable MSVC)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows/src-tauri
+
+      - name: Install frontend deps
+        run: npm ci
+
+      - name: Verify version matches tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          $tag = "${{ github.ref_name }}".TrimStart('v')
+          if ($pkg.version -ne $tag) {
+            Write-Error "package.json version $($pkg.version) doesn't match tag $tag — run 'npm run bump:patch/minor/major' before tagging."
+            exit 1
+          }
+          Write-Host "Version OK: $tag"
+
+      - name: Build portable exe (tauri build --no-bundle)
+        run: npm run tauri:build
+
+      - name: Stage release artifact
+        id: stage
+        shell: pwsh
+        run: |
+          $exe = "src-tauri/target/release/TrimShot.exe"
+          if (!(Test-Path $exe)) {
+            Write-Error "未找到产物 $exe"
+            exit 1
+          }
+          $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $out = "TrimShot-v$ver-x64-portable.exe"
+          Copy-Item $exe $out
+          echo "asset=windows/$out" >> $env:GITHUB_OUTPUT
+          echo "version=$ver" >> $env:GITHUB_OUTPUT
+          Write-Host "已准备:windows/$out"
+
+      - name: Upload artifact (always, for inspection)
+        uses: actions/upload-artifact@v4
+        with:
+          name: TrimShot-portable-${{ steps.stage.outputs.version }}
+          path: ${{ steps.stage.outputs.asset }}
+          if-no-files-found: error
+
+      - name: Create GitHub Release (tag pushes only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: 裁图大师 ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          files: ${{ steps.stage.outputs.asset }}
