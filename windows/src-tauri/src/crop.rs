@@ -187,14 +187,8 @@ fn detect_smart(img: &RgbaImage, params: &CropParams) -> CropResult {
     }
     let at = |x: usize, y: usize| -> f32 { lum[y * wi + x] };
 
-    let mut mask = vec![false; wi * hi];
-    let mut min_x = w;
-    let mut min_y = h;
-    let mut max_x = 0u32;
-    let mut max_y = 0u32;
-    let mut found = false;
-
-    // Sobel 算子,跳过最外一圈边像素(边像素通常本就是留白)。
+    // Sobel 边缘掩码 —— 跳过最外一圈像素(无完整 3×3 邻域)。
+    let mut edges = vec![false; wi * hi];
     for y in 1..(hi - 1) {
         for x in 1..(wi - 1) {
             let gx = (at(x + 1, y - 1) + 2.0 * at(x + 1, y) + at(x + 1, y + 1))
@@ -203,29 +197,24 @@ fn detect_smart(img: &RgbaImage, params: &CropParams) -> CropResult {
                 - (at(x - 1, y - 1) + 2.0 * at(x, y - 1) + at(x + 1, y - 1));
             let mag = (gx * gx + gy * gy).sqrt();
             if mag > threshold {
-                let xu = x as u32;
-                let yu = y as u32;
-                mask[y * wi + x] = true;
-                found = true;
-                if xu < min_x {
-                    min_x = xu;
-                }
-                if xu > max_x {
-                    max_x = xu;
-                }
-                if yu < min_y {
-                    min_y = yu;
-                }
-                if yu > max_y {
-                    max_y = yu;
-                }
+                edges[y * wi + x] = true;
             }
         }
     }
 
-    let bbox = if found { Some((min_x, min_y, max_x, max_y)) } else { None };
+    // 形态学膨胀(3×3):缝合 Sobel 输出里断开的边缘片段,
+    // 让连通域分析能把主体的轮廓 + 内部纹理识别为一整块。
+    let mask = dilate_3x3(&edges, wi, hi);
+
+    // 与模式 A 共用主体取舍:面积最大的连通域是主体,远处小孤岛丢弃。
+    let bbox = dominant_bbox(&mask, wi, hi);
     let snap = snap_data(&mask, wi, hi, bbox);
-    finalize(w, h, found, min_x, min_y, max_x, max_y, params.padding, bg, snap)
+    match bbox {
+        Some((min_x, min_y, max_x, max_y)) => {
+            finalize(w, h, true, min_x, min_y, max_x, max_y, params.padding, bg, snap)
+        }
+        None => finalize(w, h, false, 0, 0, 0, 0, params.padding, bg, snap),
+    }
 }
 
 /// 由内容包围盒 + padding 组装最终结果。
@@ -420,6 +409,34 @@ fn snap_data(mask: &[bool], w: usize, h: usize, bbox: Option<(u32, u32, u32, u32
         }
     }
     SnapData { row_min, row_max, col_min, col_max }
+}
+
+/// 3×3 形态学膨胀:任一 3×3 邻域内有 `true` → 中心点设 `true`。
+///
+/// 用于平滑 Sobel 输出的稀疏边缘 —— 把零散的"边缘片段"连成片,
+/// 让后续连通域分析可以识别主体的轮廓 + 内部纹理为一整块。
+fn dilate_3x3(mask: &[bool], w: usize, h: usize) -> Vec<bool> {
+    let mut out = vec![false; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            'sweep: for dy in -1i32..=1 {
+                for dx in -1i32..=1 {
+                    let ny = y as i32 + dy;
+                    let nx = x as i32 + dx;
+                    if ny >= 0
+                        && ny < h as i32
+                        && nx >= 0
+                        && nx < w as i32
+                        && mask[ny as usize * w + nx as usize]
+                    {
+                        out[y * w + x] = true;
+                        break 'sweep;
+                    }
+                }
+            }
+        }
+    }
+    out
 }
 
 /// 对四个角各取一小块采样,推断背景色。
