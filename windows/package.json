@@ -1,7 +1,7 @@
 {
   "name": "trimshot",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "TrimShot — 图片留白裁剪工具 (Windows / Tauri)",
   "scripts": {
@@ -12,7 +12,10 @@
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build --no-bundle",
     "tauri:build:installer": "tauri build",
-    "icons": "node scripts/gen-icons.mjs"
+    "icons": "node scripts/gen-icons.mjs",
+    "bump:patch": "node scripts/bump.mjs patch",
+    "bump:minor": "node scripts/bump.mjs minor",
+    "bump:major": "node scripts/bump.mjs major"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",

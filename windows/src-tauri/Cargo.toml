@@ -1,6 +1,6 @@
 [package]
 name = "trimshot"
-version = "0.1.0"
+version = "0.1.1"
 description = "TrimShot — 图片留白裁剪工具"
 authors = ["TrimShot"]
 edition = "2021"
