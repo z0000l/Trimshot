@@ -1,0 +1,15 @@
+# mise 版本统筹:cd 进 android/ 自动切到 JDK 21 + 设 ANDROID_HOME。
+# Gradle 走项目内 Wrapper(版本钉在 gradle/wrapper/gradle-wrapper.properties),
+# 不需要全局装 Gradle。Android SDK 各组件版本由 sdkmanager 单独管。
+#
+# 启用前提:`mise activate` 已经 hook 进你的 shell(PowerShell: `mise activate pwsh`)。
+# 安装 JDK:`mise install`(读本文件自动装)。
+
+[tools]
+java = "temurin-21.0.11+10.0.LTS"
+
+[env]
+# Android cmdline-tools / sdkmanager 装出来的 SDK 根目录。
+# setup-android-sdk.ps1 默认装到这里;改路径时这里也要同步。
+ANDROID_HOME = "{{ env.LOCALAPPDATA }}/Android/Sdk"
+ANDROID_SDK_ROOT = "{{ env.LOCALAPPDATA }}/Android/Sdk"

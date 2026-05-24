@@ -1,8 +1,11 @@
-# Gradle
+# Gradle —— wrapper jar/scripts 入仓,缓存与本地 SDK 配置不入仓
 .gradle/
 build/
 local.properties
 *.iml
+
+# mise 本地覆盖配置(.mise.toml 本身入仓作为版本钉死;.local.toml 是个人覆盖)
+.mise.local.toml
 
 # Android Studio / IntelliJ
 .idea/

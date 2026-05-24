@@ -25,35 +25,61 @@ Android 端基于 **Kotlin + Jetpack Compose Material 3**。
 
 ## 环境要求
 
-| 依赖 | 版本 / 状态 | 说明 |
-|------|------------|------|
-| JDK | 17(或更高 LTS) | Gradle 8 / AGP 8 必需 |
-| Android Studio | Hedgehog (AGP 8.7+) 起 | 自动管理 SDK / Wrapper |
-| Android SDK | API 35(targetSdk) | Android Studio 同步时拉取 |
-| Android NDK | 不需要(纯 Kotlin) | abiFilters 仅用于产物命名 |
+| 依赖 | 怎么搞 |
+|------|--------|
+| **JDK 17+** | `mise install`(读本目录的 `.mise.toml` 自动装 Temurin 21) |
+| **Android SDK** (platform-tools + platforms;android-35 + build-tools;35.0.0) | 一行命令:`pwsh scripts/setup-android-sdk.ps1` |
+| **Gradle** | 不用装 —— Wrapper 已经在仓里(`./gradlew`),版本钉死 8.11.1 |
+| Android NDK | **不需要**(纯 Kotlin) |
 
 ---
 
-## 首次设置
+## 首次设置(命令行)
 
-1. **装 JDK 17+**(如已装 Android Studio,自带 Embedded JDK 即可)。
-2. 用 **Android Studio Hedgehog+** 打开 `android/` 目录;IDE 会自动:
-   - 下载 Gradle Wrapper(本目录暂未提交 `gradlew`,见下方"生成 Wrapper")。
-   - 同步 Android Gradle Plugin、Kotlin、Compose BOM 等依赖。
-   - 提示安装缺失的 Android SDK Platform 35。
-3. 同步完成后选 `app` Run Configuration → 真机 / 模拟器即可运行。
+如果你已经在用 [mise](https://mise.jdx.dev/) 管 JDK,流程是:
 
-### 生成 Gradle Wrapper(命令行用户)
+```powershell
+cd android
 
-仓库未提交 Wrapper 二进制。装好 Gradle 后(或用 Android Studio "Sync"
-自动生成),在 `android/` 跑:
+# 1. 装 JDK 21 + 自动设 ANDROID_HOME(读 .mise.toml)
+mise install
 
-```bash
-gradle wrapper --gradle-version 8.11.1
+# 2. 装 Android SDK 命令行工具链 + 必需组件(~1.5 GB,一次性)
+pwsh scripts/setup-android-sdk.ps1
+
+# 3. 跑算法单测(只用 JDK,不碰 SDK,~30 秒)
+./gradlew :core:test
+
+# 4. 出 debug APK(用于本地装机)
+./gradlew :app:assembleDebug
+# 产物:app/build/outputs/apk/debug/app-debug.apk
+
+# 5. 出 release APK(default debug 签名)
+./gradlew :app:assembleRelease
+# 产物:app/build/outputs/apk/release/app-release.apk
 ```
 
-产出的 `gradlew` / `gradlew.bat` / `gradle/wrapper/gradle-wrapper.jar` /
-`gradle/wrapper/gradle-wrapper.properties` 之后就能用 `./gradlew` 跑全部命令。
+没用 mise?装好 JDK 17+ 后,把 `ANDROID_HOME` 设到 `%LOCALAPPDATA%\Android\Sdk`,
+然后跳到第 2 步。
+
+### Android Studio 用户
+
+直接 Android Studio Hedgehog+ 打开 `android/` 目录,IDE 自动同步,自动装 SDK,
+直接 Run。本仓的 Wrapper 文件 + `.mise.toml` IDE 都认。
+
+---
+
+## Docker 构建(可选)
+
+完全本机零依赖出 APK,适合 CI 或重建:
+
+```bash
+docker build -t trimshot-android-build .
+docker run --rm -v "$(pwd):/work" trimshot-android-build "./gradlew :app:assembleRelease"
+```
+
+详见 `Dockerfile`。镜像基于 Eclipse Temurin JDK 21 + Android cmdline-tools,
+首次 build ~5 分钟。
 
 ---
 
