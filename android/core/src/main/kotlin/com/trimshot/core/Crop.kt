@@ -10,12 +10,12 @@ package com.trimshot.core
  * 上层把 Bitmap 像素读成 `IntArray` (ARGB_8888 packed) 后调用本模块。
  */
 
-/** 像素打包工具 —— ARGB_8888(高字节 = A) */
-internal inline fun aOf(p: Int): Int = (p ushr 24) and 0xFF
-internal inline fun rOf(p: Int): Int = (p ushr 16) and 0xFF
-internal inline fun gOf(p: Int): Int = (p ushr 8) and 0xFF
-internal inline fun bOf(p: Int): Int = p and 0xFF
-internal inline fun packArgb(a: Int, r: Int, g: Int, b: Int): Int =
+/** 像素打包工具 —— ARGB_8888(高字节 = A)。JIT 会自动内联,无需 `inline`。 */
+internal fun aOf(p: Int): Int = (p ushr 24) and 0xFF
+internal fun rOf(p: Int): Int = (p ushr 16) and 0xFF
+internal fun gOf(p: Int): Int = (p ushr 8) and 0xFF
+internal fun bOf(p: Int): Int = p and 0xFF
+internal fun packArgb(a: Int, r: Int, g: Int, b: Int): Int =
     ((a and 0xFF) shl 24) or ((r and 0xFF) shl 16) or ((g and 0xFF) shl 8) or (b and 0xFF)
 
 enum class CropMode { SOLID, SMART }
