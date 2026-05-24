@@ -4,62 +4,97 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import androidx.activity.viewModels
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.trimshot.ui.screens.EditScreen
+import com.trimshot.ui.screens.HomeScreen
 import com.trimshot.ui.theme.TrimShotTheme
+import com.trimshot.viewmodel.MainViewModel
+import com.trimshot.viewmodel.UiEvent
+import kotlinx.coroutines.launch
 
 /**
- * 主 Activity —— Android M1 阶段是个最小的 Compose 骨架,
- * 验证 Material 3 + 主题 + 算法模块都能链接进来。
- * Photo Picker / 编辑屏 / 批量导出在后续 milestone(M2~M6)。
+ * 单 Activity + ViewModel + Compose 屏间切换。
+ *
+ * 顶层路由判断:`currentIndex >= 0` → 编辑屏,否则 → 主屏。
+ * 跟 Windows 端"空状态 ↔ 工作区"的切换语义一致(都靠队列是否有当前选中决定)。
  */
 class MainActivity : ComponentActivity() {
+
+    private val viewModel: MainViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            TrimShotTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { inner ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(inner)
-                            .padding(24.dpAlias()),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = "裁图大师",
-                            style = MaterialTheme.typography.headlineMedium,
-                        )
-                        Text(
-                            text = "M1 — 算法核心就绪(见 :core 模块单测)",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+            TrimShotTheme { Root(viewModel) }
+        }
+    }
+}
+
+@Composable
+private fun Root(viewModel: MainViewModel) {
+    val items by viewModel.items.collectAsStateWithLifecycle()
+    val currentIndex by viewModel.currentIndex.collectAsStateWithLifecycle()
+    val output by viewModel.output.collectAsStateWithLifecycle()
+
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    // 一次性事件 → Snackbar。
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { ev ->
+            when (ev) {
+                is UiEvent.Toast -> snackbar.showSnackbar(ev.message)
+                is UiEvent.Exported -> {
+                    val r = snackbar.showSnackbar(
+                        message = "已导出 ${ev.sourceName} → Pictures/TrimShot",
+                        actionLabel = "查看",
+                        withDismissAction = true,
+                    )
+                    if (r == SnackbarResult.ActionPerformed) {
+                        viewModel.getApplication<android.app.Application>().let { ctx ->
+                            runCatching {
+                                val view = android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    ev.uri,
+                                )
+                                view.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                ctx.startActivity(view)
+                            }
+                        }
                     }
                 }
             }
         }
     }
-}
 
-// Compose `Dp` 字面量在 Kotlin 里要 import `dp` 扩展。挪到这避免主入口 import 杂乱。
-@Suppress("NOTHING_TO_INLINE")
-private inline fun Int.dpAlias() = androidx.compose.ui.unit.Dp(this.toFloat())
-
-@Preview(showBackground = true)
-@Composable
-private fun MainPreview() {
-    TrimShotTheme {
-        Text("裁图大师")
+    val current = items.getOrNull(currentIndex)
+    if (current != null) {
+        EditScreen(
+            item = current,
+            output = output,
+            onBack = { viewModel.backToHome() },
+            onParamsChange = { viewModel.updateParams(currentIndex, it) },
+            onReDetect = { viewModel.reDetect(currentIndex) },
+            onOutputChange = { viewModel.setOutput(it) },
+            onExport = { viewModel.exportCurrent() },
+        )
+    } else {
+        HomeScreen(
+            items = items,
+            snackbarHost = snackbar,
+            onPick = { uris -> viewModel.addUris(uris) },
+            onItemClick = { idx -> viewModel.selectByIndex(idx) },
+            onClear = { viewModel.clearAll() },
+        )
     }
 }
