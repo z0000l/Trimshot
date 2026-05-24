@@ -1,30 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  应用图标前景 —— 与 Windows 版相同的"裁剪角"标志:
-    两个 1.6 单位描边的方框,左上 + 右下,角标式 logo。
-  尺寸 108×108 是 Android adaptive icon 标准 viewport(中央 72×72 安全区)。
+  应用图标前景 —— 与 Windows 端 src-tauri/icons/icon.ico 同款:
+    两个 L 形裁剪角 ┏ ┛(暗示"裁剪 / 取景"),由 gen-icons.mjs 定义。
+  参数:viewport 108(Android Adaptive Icon 标准),归一化 inset=0.28,
+        t=0.092,arm=0.24 → inset=30, t=10, arm=26, e=78。
+  背景由 @color/ic_launcher_background 提供(靛蓝 #4C6FFF)。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 左上方框 (36..60) -->
-    <path
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="3.6"
-        android:fillColor="#00000000"
-        android:pathData="M36,36 L60,36 L60,60 L36,60 Z" />
-    <!-- 右下方框 (48..72) -->
-    <path
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="3.6"
-        android:fillColor="#00000000"
-        android:pathData="M48,48 L72,48 L72,72 L48,72 Z" />
-    <!-- 连接弧:从左上框右边出来,绕到右下框上边 -->
-    <path
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="3.6"
-        android:fillColor="#00000000"
-        android:pathData="M60,42 L70,42 A4,4 0 0 1 74,46 L74,48" />
+    <!-- 左上 ┏:水平短臂 + 垂直短臂 -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M30,30 L56,30 L56,40 L30,40 Z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M30,30 L40,30 L40,56 L30,56 Z" />
+    <!-- 右下 ┛:水平短臂 + 垂直短臂 -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M52,68 L78,68 L78,78 L52,78 Z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M68,52 L78,52 L78,78 L68,78 Z" />
 </vector>

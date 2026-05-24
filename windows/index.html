@@ -19,10 +19,14 @@
       <header class="topbar">
         <div class="brand">
           <span class="brand__logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
-              <path d="M5 5h6v6H5z" stroke="currentColor" stroke-width="2" />
-              <path d="M13 13h6v6h-6z" stroke="currentColor" stroke-width="2" />
-              <path d="M11 8h4a4 4 0 0 1 4 4v1" stroke="currentColor" stroke-width="2" />
+            <!-- 与 src-tauri/icons/icon.ico 同款:两个 L 形裁剪角 ┏ ┛。
+                 父元素提供圆角靛蓝底,SVG 只画白色前景。
+                 几何参数与 gen-icons.mjs 同(inset=0.28, t=0.092, arm=0.24)。 -->
+            <svg viewBox="0 0 100 100" width="22" height="22" fill="currentColor">
+              <rect x="28" y="28" width="24" height="9" />
+              <rect x="28" y="28" width="9" height="24" />
+              <rect x="48" y="63" width="24" height="9" />
+              <rect x="63" y="48" width="9" height="24" />
             </svg>
           </span>
           <span class="brand__name" data-i18n="app.name">裁图大师</span>
