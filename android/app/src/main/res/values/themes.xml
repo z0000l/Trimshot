@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      启动期主题 —— Activity 进入 Compose 之前的窗口背景。
+      跟随系统的浅/深主题在 Compose 层用 isSystemInDarkTheme 处理。
+    -->
+    <style name="Theme.TrimShot" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

@@ -1,0 +1,19 @@
+# Gradle
+.gradle/
+build/
+local.properties
+*.iml
+
+# Android Studio / IntelliJ
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Keystores(开发期不入仓;正式签名走 CI secret)
+*.jks
+*.keystore
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  应用图标前景 —— 与 Windows 版相同的"裁剪角"标志:
+    两个 1.6 单位描边的方框,左上 + 右下,角标式 logo。
+  尺寸 108×108 是 Android adaptive icon 标准 viewport(中央 72×72 安全区)。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 左上方框 (36..60) -->
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.6"
+        android:fillColor="#00000000"
+        android:pathData="M36,36 L60,36 L60,60 L36,60 Z" />
+    <!-- 右下方框 (48..72) -->
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.6"
+        android:fillColor="#00000000"
+        android:pathData="M48,48 L72,48 L72,72 L48,72 Z" />
+    <!-- 连接弧:从左上框右边出来,绕到右下框上边 -->
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.6"
+        android:fillColor="#00000000"
+        android:pathData="M60,42 L70,42 A4,4 0 0 1 74,46 L74,48" />
+</vector>
