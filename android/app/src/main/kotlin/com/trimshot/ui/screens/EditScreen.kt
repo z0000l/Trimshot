@@ -3,7 +3,6 @@ package com.trimshot.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,29 +14,34 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.trimshot.core.CropMode
 import com.trimshot.core.CropParams
+import com.trimshot.core.CropRect
+import com.trimshot.data.Exporter
 import com.trimshot.data.OutputConfig
 import com.trimshot.data.OutputFormat
 import com.trimshot.data.QueueItem
@@ -45,23 +49,26 @@ import com.trimshot.ui.components.CropOverlay
 import kotlin.math.roundToInt
 
 /**
- * 编辑屏 —— 大图 + 红框 + 底部 Sheet 参数面板。
+ * 编辑屏 —— 大图 + 红框 + 八手柄 + 底部参数面板。
  *
- * 与 Windows 端"中栏编辑器 + 右栏 inspector"对应:Android 屏幕窄,
- * 改为顶部 AppBar + 全屏 CropOverlay + 底部参数面板的纵向布局。
- *
- * M2 阶段:自动检测的红框 + 容差/外扩滑块联动 + 模式切换 + 输出格式选择 + 导出。
- * M3 加八手柄微调;M4 加批量;M6 加更多设置项。
+ * M3 修复 / 新增:
+ *  - SnackbarHost 由 Root 注入,导出反馈能弹出来
+ *  - FilterChip → Material 3 SegmentedButton(选中态视觉更明确)
+ *  - 八手柄拖动改框(在 CropOverlay 里)
+ *  - "导出后删除原图" Switch
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditScreen(
     item: QueueItem,
     output: OutputConfig,
+    snackbarHost: SnackbarHostState,
     onBack: () -> Unit,
     onParamsChange: (CropParams) -> Unit,
+    onRectChange: (CropRect) -> Unit,
     onReDetect: () -> Unit,
     onOutputChange: (OutputConfig) -> Unit,
+    onDeleteOriginalChange: (Boolean) -> Unit,
     onExport: () -> Unit,
 ) {
     Scaffold(
@@ -92,6 +99,7 @@ fun EditScreen(
                 ),
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHost) },
         bottomBar = {
             ParamsPanel(
                 params = item.params,
@@ -100,18 +108,16 @@ fun EditScreen(
                 detected = item.detected,
                 onParamsChange = onParamsChange,
                 onOutputChange = onOutputChange,
+                onDeleteOriginalChange = onDeleteOriginalChange,
                 onExport = onExport,
             )
         },
     ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) {
+        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             CropOverlay(
                 bitmap = item.bitmap,
                 cropRect = item.rect,
+                onRectChange = onRectChange,
                 modifier = Modifier.fillMaxSize(),
             )
             if (!item.detected && item.error != null) {
@@ -137,45 +143,42 @@ private fun ErrorBanner(message: String, modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ParamsPanel(
     params: CropParams,
     output: OutputConfig,
-    rect: com.trimshot.core.CropRect,
+    rect: CropRect,
     detected: Boolean,
     onParamsChange: (CropParams) -> Unit,
     onOutputChange: (OutputConfig) -> Unit,
+    onDeleteOriginalChange: (Boolean) -> Unit,
     onExport: () -> Unit,
 ) {
-    Surface(
-        tonalElevation = 4.dp,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    Surface(tonalElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            // 模式分段
+            // 模式分段 —— Material 3 SegmentedButton 选中态视觉更明确(填充 + 勾选 icon)。
             Row(verticalAlignment = Alignment.CenterVertically) {
-                FilterChip(
-                    selected = params.mode == CropMode.SOLID,
-                    onClick = { onParamsChange(params.copy(mode = CropMode.SOLID)) },
-                    label = { Text("纯色裁剪") },
-                )
-                Box(Modifier.width(8.dp))
-                FilterChip(
-                    selected = params.mode == CropMode.SMART,
-                    onClick = { onParamsChange(params.copy(mode = CropMode.SMART)) },
-                    label = { Text("智能识别") },
-                )
-                Box(Modifier.weight(1f))
+                val modes = listOf(CropMode.SOLID to "纯色裁剪", CropMode.SMART to "智能识别")
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
+                    modes.forEachIndexed { i, (mode, label) ->
+                        SegmentedButton(
+                            selected = params.mode == mode,
+                            onClick = { onParamsChange(params.copy(mode = mode)) },
+                            shape = SegmentedButtonDefaults.itemShape(index = i, count = modes.size),
+                        ) { Text(label) }
+                    }
+                }
                 Text(
                     text = "${rect.width} × ${rect.height}",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 12.dp),
                 )
             }
 
             Box(Modifier.height(8.dp))
 
-            // 容差滑块
             SliderRow(
                 label = "容差",
                 value = params.fuzz,
@@ -183,7 +186,6 @@ private fun ParamsPanel(
                 onValueChange = { onParamsChange(params.copy(fuzz = it)) },
                 suffix = "${params.fuzz.roundToInt()}",
             )
-            // 外扩滑块
             SliderRow(
                 label = "外扩",
                 value = params.padding.toFloat(),
@@ -194,28 +196,47 @@ private fun ParamsPanel(
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
-            // 输出格式 + 导出
+            // 格式 + 导出
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "格式",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.width(48.dp),
+                )
+                val formats = OutputFormat.entries
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
+                    formats.forEachIndexed { i, fmt ->
+                        SegmentedButton(
+                            selected = output.format == fmt,
+                            onClick = { onOutputChange(output.copy(format = fmt)) },
+                            shape = SegmentedButtonDefaults.itemShape(index = i, count = formats.size),
+                        ) { Text(fmt.name) }
+                    }
+                }
+            }
+
+            Box(Modifier.height(8.dp))
+
+            // 删除原图 + 导出按钮
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(
+                    checked = output.deleteOriginal && Exporter.isDeleteSupported,
+                    onCheckedChange = onDeleteOriginalChange,
+                    enabled = Exporter.isDeleteSupported,
                 )
                 Box(Modifier.width(8.dp))
-                OutputFormat.entries.forEach { fmt ->
-                    FilterChip(
-                        selected = output.format == fmt,
-                        onClick = { onOutputChange(output.copy(format = fmt)) },
-                        label = { Text(fmt.name) },
-                        modifier = Modifier.padding(end = 4.dp),
-                    )
-                }
+                Text(
+                    text = if (Exporter.isDeleteSupported) "导出后删除原图" else "删除原图(需 Android 11+)",
+                    fontSize = 12.sp,
+                    color = if (Exporter.isDeleteSupported)
+                        MaterialTheme.colorScheme.onSurface
+                    else
+                        MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Box(Modifier.weight(1f))
-                Button(
-                    onClick = onExport,
-                    enabled = detected,
-                ) { Text("导出") }
+                Button(onClick = onExport, enabled = detected) { Text("导出") }
             }
         }
     }
@@ -247,7 +268,7 @@ private fun SliderRow(
             text = suffix,
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.width(48.dp),
+            modifier = Modifier.width(52.dp).padding(start = 8.dp),
         )
     }
 }

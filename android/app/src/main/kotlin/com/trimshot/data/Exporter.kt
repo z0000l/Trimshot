@@ -2,6 +2,7 @@ package com.trimshot.data
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.IntentSender
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -19,6 +20,9 @@ import java.io.IOException
  *
  * Android 10 (Q, API 29) 起 MediaStore 提供 IS_PENDING 机制:先写入再发布,
  * 避免半写状态被相册 app 看到。
+ *
+ * 删除原图(导出后 "删除原图" 勾选触发):Android 11+ 用
+ * `MediaStore.createDeleteRequest` 弹系统授权对话框 —— 由 UI 层启动。
  */
 object Exporter {
 
@@ -41,6 +45,24 @@ object Exporter {
             if (cropped !== bitmap) cropped.recycle()
         }
     }
+
+    /**
+     * 构造删除原图的授权请求 IntentSender。
+     *
+     * - **API 30+(Android 11+)**:走 `MediaStore.createDeleteRequest`,
+     *   系统弹"确认删除?"对话框,用户授权后一并删除。
+     * - **API 29 及以下**:不支持自动删除,返回 null。UI 层据此灰掉开关。
+     */
+    fun buildDeleteRequest(context: Context, uris: List<Uri>): IntentSender? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || uris.isEmpty()) return null
+        return runCatching {
+            MediaStore.createDeleteRequest(context.contentResolver, uris).intentSender
+        }.getOrNull()
+    }
+
+    /** 删除功能是否可用 —— UI 用来决定 Switch 是否灰掉。 */
+    val isDeleteSupported: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
 
     /**
      * 裁剪 + (JPG)背景合成 —— JPG 没 alpha,与 Windows 端一致按 jpgBg 合成不透明底。

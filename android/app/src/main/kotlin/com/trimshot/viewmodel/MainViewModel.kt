@@ -1,6 +1,7 @@
 package com.trimshot.viewmodel
 
 import android.app.Application
+import android.content.IntentSender
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -28,7 +29,7 @@ import kotlinx.coroutines.withContext
  * 与 Windows `windows/src/main.ts` 控制器层对应:那边用全局 `store` + `currentItem()`,
  * 这边用 StateFlow + viewModelScope 协程。
  *
- * 注意:M2 单张闭环阶段不做并发批量导出(M4 才做)、不做手柄手势(M3 才做)。
+ * 注意:M3 阶段加了八手柄、自动跳下一张、删除原图(API 30+);M4 才做批量并发。
  */
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -44,13 +45,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _output = MutableStateFlow(OutputConfig())
     val output: StateFlow<OutputConfig> = _output.asStateFlow()
 
-    /** 一次性事件:导出成功/失败 → UI 弹 Snackbar。 */
+    /** 一次性事件:导出成功 / 失败 / 删除请求 → UI 弹 Snackbar 或启 IntentSender。 */
     private val _events = MutableSharedFlow<UiEvent>(replay = 0, extraBufferCapacity = 8)
     val events: SharedFlow<UiEvent> = _events.asSharedFlow()
 
     // ---- 当前选中 ----
 
-    /** 当前编辑项;null 表示没选中(在首页或队列为空)。 */
     fun current(): QueueItem? = _items.value.getOrNull(_currentIndex.value)
 
     fun selectByIndex(index: Int) {
@@ -72,21 +72,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             for (uri in uris) {
                 if (existing.contains(uri.toString())) continue
                 try {
-                    val item = ImageLoader.loadQueueItem(context, uri)
-                    newOnes.add(item)
+                    newOnes.add(ImageLoader.loadQueueItem(context, uri))
                 } catch (e: Throwable) {
                     _events.tryEmit(UiEvent.Toast("加载失败:${e.message ?: "未知错误"}"))
                 }
             }
             if (newOnes.isEmpty()) return@launch
-            val merged = _items.value + newOnes
-            _items.value = merged
-            // 第一批图加进来 → 自动选中第一张并跳到编辑屏。
+            _items.value = _items.value + newOnes
             if (_currentIndex.value < 0) {
                 _currentIndex.value = _items.value.indexOfFirst { it.id == newOnes.first().id }
                 detect(_currentIndex.value)
-            } else {
-                // 已经在编辑屏 → 仅追加,不切换焦点。
             }
         }
     }
@@ -97,13 +92,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val removed = list.removeAt(index)
         removed.bitmap.recycle()
         _items.value = list
-        // 调整当前索引
         val cur = _currentIndex.value
-        if (cur == index) {
-            _currentIndex.value = (cur).coerceAtMost(list.size - 1)
-        } else if (cur > index) {
-            _currentIndex.value = cur - 1
-        }
+        if (cur == index) _currentIndex.value = cur.coerceAtMost(list.size - 1)
+        else if (cur > index) _currentIndex.value = cur - 1
     }
 
     fun clearAll() {
@@ -112,15 +103,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _currentIndex.value = -1
     }
 
-    // ---- 检测 + 参数 ----
+    // ---- 检测 + 参数 + 手柄改框 ----
 
     fun updateParams(index: Int, params: CropParams) {
         mutate(index) { it.copy(params = params) }
         detect(index)
     }
 
+    /** 手柄拖动直接改 rect,不触发 detect(用户已经手动框定)。 */
     fun updateRect(index: Int, rect: CropRect) {
-        mutate(index) { it.copy(rect = rect, detected = true) }
+        mutate(index) { it.copy(rect = rect, detected = true, status = ItemStatus.READY, error = null) }
     }
 
     fun reDetect(index: Int) = detect(index)
@@ -156,6 +148,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _output.value = config
     }
 
+    fun setDeleteOriginal(enabled: Boolean) {
+        _output.value = _output.value.copy(deleteOriginal = enabled)
+    }
+
     fun exportCurrent() {
         val idx = _currentIndex.value
         val item = _items.value.getOrNull(idx) ?: return
@@ -176,10 +172,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
                 mutate(idx) { it.copy(status = ItemStatus.EXPORTED) }
                 _events.emit(UiEvent.Exported(uri, item.name))
+
+                // 删除原图请求(仅 API 30+;UI 层启 IntentSender 后系统弹授权对话框)。
+                if (out.deleteOriginal) {
+                    val sender = Exporter.buildDeleteRequest(getApplication(), listOf(item.uri))
+                    if (sender != null) _events.emit(UiEvent.DeleteRequest(sender, item.uri))
+                }
+
+                // 自动跳下一张未导出的;全部导完就回主屏。
+                advanceToNextPending()
             } catch (e: Throwable) {
                 mutate(idx) { it.copy(status = ItemStatus.ERROR, error = e.message) }
                 _events.emit(UiEvent.Toast("导出失败:${e.message ?: "未知错误"}"))
             }
+        }
+    }
+
+    /** 系统删除对话框用户确认后,本地把对应 item 也从队列移除。 */
+    fun confirmDeleted(uri: Uri) {
+        val idx = _items.value.indexOfFirst { it.uri == uri }
+        if (idx >= 0) removeAt(idx)
+    }
+
+    private fun advanceToNextPending() {
+        val items = _items.value
+        val nextIdx = items.indexOfFirst {
+            it.status != ItemStatus.EXPORTED && it.status != ItemStatus.EXPORTING
+        }
+        if (nextIdx >= 0) {
+            _currentIndex.value = nextIdx
+            if (!items[nextIdx].detected) detect(nextIdx)
+        } else {
+            _currentIndex.value = -1 // 全导完 → 回主屏
         }
     }
 
@@ -189,8 +213,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-/** UI 一次性事件 —— 用于触发 Snackbar / Toast 等。 */
+/** UI 一次性事件 —— 用于触发 Snackbar / IntentSender 启动等。 */
 sealed class UiEvent {
     data class Toast(val message: String) : UiEvent()
     data class Exported(val uri: Uri, val sourceName: String) : UiEvent()
+    /** 请求 Activity 启动系统授权对话框删除原图(API 30+)。 */
+    data class DeleteRequest(val sender: IntentSender, val sourceUri: Uri) : UiEvent()
 }

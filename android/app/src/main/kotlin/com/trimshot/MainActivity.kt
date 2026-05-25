@@ -2,8 +2,11 @@ package com.trimshot
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -11,21 +14,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.trimshot.ui.screens.EditScreen
 import com.trimshot.ui.screens.HomeScreen
 import com.trimshot.ui.theme.TrimShotTheme
 import com.trimshot.viewmodel.MainViewModel
 import com.trimshot.viewmodel.UiEvent
-import kotlinx.coroutines.launch
 
 /**
  * 单 Activity + ViewModel + Compose 屏间切换。
  *
- * 顶层路由判断:`currentIndex >= 0` → 编辑屏,否则 → 主屏。
- * 跟 Windows 端"空状态 ↔ 工作区"的切换语义一致(都靠队列是否有当前选中决定)。
+ * 路由判断:`currentIndex >= 0` → 编辑屏,否则 → 主屏。
+ *
+ * Snackbar 共享 —— HostState 在 Root 创建,两个屏的 Scaffold.snackbarHost 都引用它,
+ * 这样 EditScreen 触发的"已导出"提示在屏内能看到;切回主屏后,如果还有 Snackbar
+ * 没消失也跟过去。
  */
 class MainActivity : ComponentActivity() {
 
@@ -47,9 +54,19 @@ private fun Root(viewModel: MainViewModel) {
     val output by viewModel.output.collectAsStateWithLifecycle()
 
     val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
 
-    // 一次性事件 → Snackbar。
+    // 记当前等待删除确认的源 Uri —— 系统对话框关掉后用来回收队列项。
+    var pendingDeleteUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    val deleteLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            pendingDeleteUri?.let { viewModel.confirmDeleted(it) }
+        }
+        pendingDeleteUri = null
+    }
+
+    // 收一次性事件 → Snackbar / IntentSender。
     LaunchedEffect(Unit) {
         viewModel.events.collect { ev ->
             when (ev) {
@@ -61,17 +78,16 @@ private fun Root(viewModel: MainViewModel) {
                         withDismissAction = true,
                     )
                     if (r == SnackbarResult.ActionPerformed) {
-                        viewModel.getApplication<android.app.Application>().let { ctx ->
-                            runCatching {
-                                val view = android.content.Intent(
-                                    android.content.Intent.ACTION_VIEW,
-                                    ev.uri,
-                                )
-                                view.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                ctx.startActivity(view)
-                            }
+                        runCatching {
+                            val view = android.content.Intent(android.content.Intent.ACTION_VIEW, ev.uri)
+                            view.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            viewModel.getApplication<android.app.Application>().startActivity(view)
                         }
                     }
+                }
+                is UiEvent.DeleteRequest -> {
+                    pendingDeleteUri = ev.sourceUri
+                    deleteLauncher.launch(IntentSenderRequest.Builder(ev.sender).build())
                 }
             }
         }
@@ -82,10 +98,13 @@ private fun Root(viewModel: MainViewModel) {
         EditScreen(
             item = current,
             output = output,
+            snackbarHost = snackbar,
             onBack = { viewModel.backToHome() },
             onParamsChange = { viewModel.updateParams(currentIndex, it) },
+            onRectChange = { viewModel.updateRect(currentIndex, it) },
             onReDetect = { viewModel.reDetect(currentIndex) },
             onOutputChange = { viewModel.setOutput(it) },
+            onDeleteOriginalChange = { viewModel.setDeleteOriginal(it) },
             onExport = { viewModel.exportCurrent() },
         )
     } else {
