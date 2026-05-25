@@ -13,6 +13,8 @@ import com.trimshot.data.ImageLoader
 import com.trimshot.data.ItemStatus
 import com.trimshot.data.OutputConfig
 import com.trimshot.data.QueueItem
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,7 +23,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+
+private const val EXPORT_CONCURRENCY = 4
 
 /**
  * 单 Activity 共享的状态机 —— 队列 + 当前选中 + 导出配置。
@@ -146,6 +152,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _items.value = list
     }
 
+    private fun mutateById(id: String, block: (QueueItem) -> QueueItem): QueueItem? {
+        var updated: QueueItem? = null
+        val list = _items.value.toMutableList()
+        val index = list.indexOfFirst { it.id == id }
+        if (index < 0) return null
+        updated = block(list[index])
+        list[index] = updated!!
+        _items.value = list
+        return updated
+    }
+
     // ---- 导出 ----
 
     fun setOutput(config: OutputConfig) {
@@ -164,54 +181,173 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val idx = _currentIndex.value
         val item = _items.value.getOrNull(idx) ?: return
         viewModelScope.launch {
-            mutate(idx) { it.copy(status = ItemStatus.EXPORTING) }
             val out = _output.value
-            try {
-                val baseName = item.name.substringBeforeLast('.', item.name)
-                val fileName = out.naming.replace("{name}", baseName).ifBlank { baseName }
-                val uri = Exporter.export(
-                    context = getApplication(),
-                    bitmap = item.bitmap,
-                    rect = item.rect,
-                    format = out.format,
-                    quality = out.quality,
-                    jpgBg = out.jpgBg,
-                    fileName = fileName,
-                )
-                mutate(idx) { it.copy(status = ItemStatus.EXPORTED) }
-                _events.emit(UiEvent.Exported(uri, item.name))
-
-                var waitingForDeleteDialog = false
-                // 删除原图请求:SAF 授权 URI 优先直接删除;必要时 UI 层启 IntentSender。
-                if (out.deleteOriginal) {
-                    val attempt = withContext(Dispatchers.IO) {
-                        Exporter.buildDeleteRequest(getApplication(), listOf(item.uri))
-                    }
-                    val sender = attempt.sender
-                    if (sender != null) {
-                        waitingForDeleteDialog = true
-                        _events.emit(UiEvent.DeleteRequest(sender, item.uri))
-                    } else if (attempt.deleted.contains(item.uri)) {
-                        confirmDeleted(item.uri)
-                        _events.emit(UiEvent.Toast("已删除原图:${item.name}"))
-                    } else {
-                        _events.emit(UiEvent.Toast("删除失败:${attempt.reason ?: "未知原因"}"))
-                    }
+            when (val result = exportOne(item.id, out)) {
+                is ExportResult.Success -> {
+                    val waiting = handleDeleteAfterExport(
+                        successes = listOf(result),
+                        deleteOriginal = out.deleteOriginal,
+                        viewUri = result.outputUri,
+                        advanceAfterDialog = true,
+                    )
+                    if (!waiting) advanceToNextPending()
                 }
-
-                // 自动跳下一张未导出的;全部导完就回主屏。
-                if (!waitingForDeleteDialog) advanceToNextPending()
-            } catch (e: Throwable) {
-                mutate(idx) { it.copy(status = ItemStatus.ERROR, error = e.message) }
-                _events.emit(UiEvent.Toast("导出失败:${e.message ?: "未知错误"}"))
+                is ExportResult.Failure -> {
+                    _events.emit(UiEvent.Toast("导出失败:${result.reason}"))
+                }
             }
         }
+    }
+
+    fun exportAll() {
+        val targets = _items.value
+            .filter { it.status != ItemStatus.EXPORTED && it.status != ItemStatus.EXPORTING }
+            .map { it.id }
+        if (targets.isEmpty()) {
+            _events.tryEmit(UiEvent.Toast("没有可导出的图片"))
+            return
+        }
+
+        viewModelScope.launch {
+            val out = _output.value
+            val semaphore = Semaphore(EXPORT_CONCURRENCY)
+            val results = targets.map { id ->
+                async {
+                    semaphore.withPermit { exportOne(id, out) }
+                }
+            }.awaitAll()
+            val successes = results.filterIsInstance<ExportResult.Success>()
+            val failures = results.filterIsInstance<ExportResult.Failure>()
+
+            if (successes.isNotEmpty()) {
+                handleDeleteAfterExport(
+                    successes = successes,
+                    deleteOriginal = out.deleteOriginal,
+                    viewUri = null,
+                    advanceAfterDialog = false,
+                )
+            }
+            if (failures.isNotEmpty()) {
+                _events.emit(UiEvent.Toast("导出失败 ${failures.size} 张"))
+            }
+            if (successes.isEmpty() && failures.isEmpty()) {
+                _events.emit(UiEvent.Toast("没有可导出的图片"))
+            }
+        }
+    }
+
+    private sealed class ExportResult {
+        data class Success(
+            val itemId: String,
+            val sourceUri: Uri,
+            val outputUri: Uri,
+        ) : ExportResult()
+        data class Failure(val itemId: String, val reason: String) : ExportResult()
+    }
+
+    private suspend fun exportOne(itemId: String, out: OutputConfig): ExportResult {
+        mutateById(itemId) { it.copy(status = ItemStatus.EXPORTING, error = null) }
+            ?: return ExportResult.Failure(itemId, "图片不存在")
+        return try {
+            val item = ensureDetected(itemId)
+                ?: return ExportResult.Failure(itemId, "未检测到主体")
+            val baseName = item.name.substringBeforeLast('.', item.name)
+            val fileName = out.naming.replace("{name}", baseName).ifBlank { baseName }
+            val uri = Exporter.export(
+                context = getApplication(),
+                bitmap = item.bitmap,
+                rect = item.rect,
+                format = out.format,
+                quality = out.quality,
+                jpgBg = out.jpgBg,
+                fileName = fileName,
+            )
+            mutateById(itemId) { it.copy(status = ItemStatus.EXPORTED, error = null) }
+            ExportResult.Success(itemId = itemId, sourceUri = item.uri, outputUri = uri)
+        } catch (e: Throwable) {
+            mutateById(itemId) { it.copy(status = ItemStatus.ERROR, error = e.message) }
+            ExportResult.Failure(itemId, e.message ?: "未知错误")
+        }
+    }
+
+    private suspend fun ensureDetected(itemId: String): QueueItem? {
+        val item = _items.value.firstOrNull { it.id == itemId } ?: return null
+        if (item.detected) return item
+
+        val result = withContext(Dispatchers.Default) {
+            detectCrop(item.pixels, item.width, item.height, item.params)
+        }
+        return mutateById(itemId) {
+            it.copy(
+                rect = result.rect,
+                detected = result.detected,
+                sampledBg = result.bgColor,
+                snap = result.snap,
+                status = if (result.detected) ItemStatus.EXPORTING else ItemStatus.ERROR,
+                error = if (result.detected) null else "未检测到主体",
+            )
+        }?.takeIf { it.detected }
+    }
+
+    private suspend fun handleDeleteAfterExport(
+        successes: List<ExportResult.Success>,
+        deleteOriginal: Boolean,
+        viewUri: Uri?,
+        advanceAfterDialog: Boolean,
+    ): Boolean {
+        val sourceUris = successes.map { it.sourceUri }
+        if (!deleteOriginal) {
+            _events.emit(UiEvent.Exported(viewUri, exportMessage(successes.size, deleted = false)))
+            return false
+        }
+
+        val attempt = withContext(Dispatchers.IO) {
+            Exporter.buildDeleteRequest(getApplication(), sourceUris)
+        }
+        val deletedSources = attempt.deleted.toSet()
+        deletedSources.forEach { confirmDeleted(it) }
+
+        val sender = attempt.sender
+        if (sender != null) {
+            val pending = attempt.pending.ifEmpty { sourceUris.filterNot(deletedSources::contains) }
+            val willDeleteAll = (deletedSources + pending).containsAll(sourceUris)
+            _events.emit(
+                UiEvent.DeleteRequest(
+                    sender = sender,
+                    sourceUris = pending,
+                    exportedUri = viewUri,
+                    successMessage = exportMessage(successes.size, deleted = willDeleteAll),
+                    fallbackMessage = exportMessage(successes.size, deleted = deletedSources.containsAll(sourceUris)),
+                    advanceAfter = advanceAfterDialog,
+                )
+            )
+            return true
+        }
+
+        val deletedAll = deletedSources.containsAll(sourceUris)
+        _events.emit(UiEvent.Exported(viewUri, exportMessage(successes.size, deleted = deletedAll)))
+        if (!deletedAll && attempt.reason != null) {
+            _events.emit(UiEvent.Toast("原图删除失败"))
+        }
+        return false
+    }
+
+    private fun exportMessage(count: Int, deleted: Boolean): String {
+        val base = if (count <= 1) "✅ 导出成功" else "✅ 导出成功 $count 张"
+        return if (deleted) "${base}并删除原图" else base
     }
 
     /** 系统删除对话框用户确认后,本地把对应 item 也从队列移除。 */
     fun confirmDeleted(uri: Uri) {
         val idx = _items.value.indexOfFirst { it.uri == uri }
         if (idx >= 0) removeAt(idx)
+    }
+
+    fun finishDeleteRequest(uris: List<Uri>, confirmed: Boolean, advanceAfter: Boolean) {
+        if (confirmed) {
+            uris.forEach { confirmDeleted(it) }
+        }
+        if (advanceAfter) advanceToNextPending()
     }
 
     private fun advanceToNextPending() {
@@ -236,7 +372,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 /** UI 一次性事件 —— 用于触发 Snackbar / IntentSender 启动等。 */
 sealed class UiEvent {
     data class Toast(val message: String) : UiEvent()
-    data class Exported(val uri: Uri, val sourceName: String) : UiEvent()
+    data class Exported(val uri: Uri?, val message: String) : UiEvent()
     /** 请求 Activity 启动系统授权对话框删除原图。 */
-    data class DeleteRequest(val sender: IntentSender, val sourceUri: Uri) : UiEvent()
+    data class DeleteRequest(
+        val sender: IntentSender,
+        val sourceUris: List<Uri>,
+        val exportedUri: Uri?,
+        val successMessage: String,
+        val fallbackMessage: String,
+        val advanceAfter: Boolean,
+    ) : UiEvent()
 }

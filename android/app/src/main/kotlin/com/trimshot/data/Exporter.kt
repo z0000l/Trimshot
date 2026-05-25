@@ -52,55 +52,63 @@ object Exporter {
     data class DeleteAttempt(
         val sender: IntentSender? = null,
         val deleted: List<Uri> = emptyList(),
+        val pending: List<Uri> = emptyList(),
         val reason: String? = null,
     )
 
     /**
-     * 删除用户通过 SAF 主动授权的源图。优先直接删除 Document URI,避免在
-     * ColorOS 等系统上反查 MediaStore 失败;如果系统要求二次确认,返回
-     * RecoverableSecurityException 的 IntentSender 让 UI 启动授权弹窗。
+     * 删除用户通过 SAF 主动授权的源图。优先把可映射到 MediaStore 的图片交给
+     * 系统回收站,以利用 ColorOS / 国产 ROM 的相册回收站;无法回收站化时才
+     * fallback 到 SAF 直接删除。如果系统要求二次确认,返回 IntentSender。
      */
     fun buildDeleteRequest(context: Context, uris: List<Uri>): DeleteAttempt {
         if (uris.isEmpty()) return DeleteAttempt(reason = "无源 URI")
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val trashSources = mutableListOf<Uri>()
+            val trashTargets = mutableListOf<Uri>()
+            for (uri in uris) {
+                toTrashUri(context, uri)?.let { mediaUri ->
+                    trashSources += uri
+                    trashTargets += mediaUri
+                }
+            }
+            if (trashTargets.isNotEmpty() && trashSources.distinct().size == uris.distinct().size) {
+                val trashAttempt = try {
+                    DeleteAttempt(
+                        sender = MediaStore.createTrashRequest(
+                            context.contentResolver,
+                            trashTargets.distinct(),
+                            true,
+                        ).intentSender,
+                        pending = trashSources.distinct(),
+                    )
+                } catch (_: Throwable) {
+                    // 回收站请求不可用时继续走 SAF 直接删除 fallback。
+                    null
+                }
+                if (trashAttempt != null) return trashAttempt
+            }
+        }
+
         val deleted = mutableListOf<Uri>()
         val errors = mutableListOf<String>()
         var userAction: IntentSender? = null
-        val trashCandidates = mutableListOf<Uri>()
+        val pending = mutableListOf<Uri>()
 
         for (uri in uris) {
             when (val result = deleteDirectly(context, uri)) {
                 DirectDeleteResult.Deleted -> deleted += uri
                 is DirectDeleteResult.NeedsUserAction -> {
                     userAction = userAction ?: result.sender
+                    pending += uri
                 }
-                is DirectDeleteResult.Failed -> {
-                    errors += result.reason
-                    toTrashUri(context, uri)?.let { trashCandidates += it }
-                }
+                is DirectDeleteResult.Failed -> errors += result.reason
             }
         }
 
         if (userAction != null) {
-            return DeleteAttempt(sender = userAction, deleted = deleted)
-        }
-
-        if (trashCandidates.isNotEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            return try {
-                DeleteAttempt(
-                    sender = MediaStore.createTrashRequest(
-                        context.contentResolver,
-                        trashCandidates.distinct(),
-                        true,
-                    ).intentSender,
-                    deleted = deleted,
-                )
-            } catch (e: Throwable) {
-                DeleteAttempt(
-                    deleted = deleted,
-                    reason = "createTrashRequest:${e.message?.take(80)}",
-                )
-            }
+            return DeleteAttempt(sender = userAction, deleted = deleted, pending = pending.distinct())
         }
 
         if (deleted.isNotEmpty()) {

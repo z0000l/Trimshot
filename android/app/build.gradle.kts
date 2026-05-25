@@ -12,8 +12,8 @@ android {
         applicationId = "com.trimshot"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.14.0"
+        versionCode = 13
+        versionName = "0.15.0"
 
         // dev 文档 §3.1:产物 arm64-v8a。纯 Kotlin 无 native,这里仅用于标注。
         ndk { abiFilters += listOf("arm64-v8a") }

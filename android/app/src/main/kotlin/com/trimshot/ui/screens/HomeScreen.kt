@@ -68,6 +68,7 @@ fun HomeScreen(
     snackbarHost: SnackbarHostState,
     onPick: (List<android.net.Uri>) -> Unit,
     onItemClick: (Int) -> Unit,
+    onExportAll: () -> Unit,
     onClear: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -108,6 +109,10 @@ fun HomeScreen(
                 },
                 actions = {
                     if (items.isNotEmpty()) {
+                        Button(
+                            onClick = onExportAll,
+                            modifier = Modifier.padding(end = 8.dp),
+                        ) { Text("导出全部") }
                         Button(
                             onClick = onClear,
                             modifier = Modifier.padding(end = 8.dp),

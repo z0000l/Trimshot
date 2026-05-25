@@ -1,6 +1,7 @@
 package com.trimshot
 
 import android.os.Bundle
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -15,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.trimshot.ui.screens.EditScreen
@@ -22,6 +24,7 @@ import com.trimshot.ui.screens.HomeScreen
 import com.trimshot.ui.theme.TrimShotTheme
 import com.trimshot.viewmodel.MainViewModel
 import com.trimshot.viewmodel.UiEvent
+import kotlinx.coroutines.launch
 
 /**
  * 单 Activity + ViewModel + Compose 屏间切换。
@@ -53,16 +56,44 @@ private fun Root(viewModel: MainViewModel) {
     val snapEnabled by viewModel.snapEnabled.collectAsStateWithLifecycle()
 
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    suspend fun showExportSnackbar(uri: Uri?, message: String) {
+        val r = snackbar.showSnackbar(
+            message = message,
+            actionLabel = if (uri != null) "查看" else null,
+            withDismissAction = true,
+        )
+        if (uri != null && r == SnackbarResult.ActionPerformed) {
+            runCatching {
+                val view = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+                view.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                viewModel.getApplication<android.app.Application>().startActivity(view)
+            }
+        }
+    }
 
     // 记当前等待删除确认的源 Uri —— 系统对话框关掉后用来回收队列项。
-    var pendingDeleteUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var pendingDelete by remember { mutableStateOf<PendingDelete?>(null) }
     val deleteLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult(),
     ) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            pendingDeleteUri?.let { viewModel.confirmDeleted(it) }
+        val pending = pendingDelete
+        if (pending != null) {
+            val confirmed = result.resultCode == android.app.Activity.RESULT_OK
+            viewModel.finishDeleteRequest(
+                uris = pending.sourceUris,
+                confirmed = confirmed,
+                advanceAfter = pending.advanceAfter,
+            )
+            scope.launch {
+                showExportSnackbar(
+                    uri = pending.exportedUri,
+                    message = if (confirmed) pending.successMessage else pending.fallbackMessage,
+                )
+            }
         }
-        pendingDeleteUri = null
+        pendingDelete = null
     }
 
     /** Switch onCheckedChange 委托:SAF 选图已给源图授权,开关只控制导出后的删除动作。 */
@@ -76,21 +107,16 @@ private fun Root(viewModel: MainViewModel) {
             when (ev) {
                 is UiEvent.Toast -> snackbar.showSnackbar(ev.message)
                 is UiEvent.Exported -> {
-                    val r = snackbar.showSnackbar(
-                        message = "已导出 ${ev.sourceName} → Pictures/TrimShot",
-                        actionLabel = "查看",
-                        withDismissAction = true,
-                    )
-                    if (r == SnackbarResult.ActionPerformed) {
-                        runCatching {
-                            val view = android.content.Intent(android.content.Intent.ACTION_VIEW, ev.uri)
-                            view.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                            viewModel.getApplication<android.app.Application>().startActivity(view)
-                        }
-                    }
+                    showExportSnackbar(ev.uri, ev.message)
                 }
                 is UiEvent.DeleteRequest -> {
-                    pendingDeleteUri = ev.sourceUri
+                    pendingDelete = PendingDelete(
+                        sourceUris = ev.sourceUris,
+                        exportedUri = ev.exportedUri,
+                        successMessage = ev.successMessage,
+                        fallbackMessage = ev.fallbackMessage,
+                        advanceAfter = ev.advanceAfter,
+                    )
                     deleteLauncher.launch(IntentSenderRequest.Builder(ev.sender).build())
                 }
             }
@@ -119,7 +145,16 @@ private fun Root(viewModel: MainViewModel) {
             snackbarHost = snackbar,
             onPick = { uris -> viewModel.addUris(uris) },
             onItemClick = { idx -> viewModel.selectByIndex(idx) },
+            onExportAll = { viewModel.exportAll() },
             onClear = { viewModel.clearAll() },
         )
     }
 }
+
+private data class PendingDelete(
+    val sourceUris: List<Uri>,
+    val exportedUri: Uri?,
+    val successMessage: String,
+    val fallbackMessage: String,
+    val advanceAfter: Boolean,
+)

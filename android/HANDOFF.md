@@ -30,8 +30,8 @@
 | Field | Value |
 |---|---|
 | Android root | `C:\Users\40858\repos\image-crop\android` |
-| Latest tag/version | `versionName=0.14.0`, `versionCode=12` |
-| Last completed focus | Milestone S — Snap-to-content UI integration |
+| Latest tag/version | `versionName=0.15.0`, `versionCode=13` |
+| Last completed focus | Milestone M4 — Concurrent batch export + per-item progress |
 | Local mods on top | none expected after committing this handoff update |
 | `:core` test status | 15/15 passing (last verified, run `./gradlew :core:test` to reconfirm). |
 | `:app` build status | release builds cleanly to ~952 KB APK. |
@@ -59,6 +59,12 @@
   from detection, `CropOverlay` snaps dragged handles / moved frames to
   row and column content edges within ~10dp, and the params panel exposes
   an `吸附` toggle.
+- **M4**: Concurrent batch export — Home top bar exposes `导出全部`;
+  `MainViewModel.exportAll()` runs up to 4 concurrent workers, updates
+  per-item badges live, emits simplified export snackbars, and batches
+  delete-original requests after successful exports. Delete now prefers
+  `MediaStore.createTrashRequest` when SAF URIs can map to system media,
+  falling back to direct SAF deletion only when the system trash path is unavailable.
 
 ---
 
@@ -176,27 +182,6 @@ Use this when implementing a feature already proven on Windows.
 
 Listed in suggested execution order. Each item carries: scope, files,
 acceptance criteria, Windows reference for behavior parity.
-
-### Milestone M4 — Concurrent batch export + per-item progress
-
-- **Scope**: parallel of Windows M4. The current `MainViewModel.exportCurrent`
-  exports the focused item only. Add `exportAll()` that processes every
-  pending/ready item via a 4-worker coroutine pool, updates each item's
-  `ItemStatus` (`READY → EXPORTING → EXPORTED|ERROR`) live so the grid
-  badges animate, and emits aggregate snackbars (`已导出 N 张` /
-  `成功 M / 失败 N`).
-- **Reference**: `windows/src/main.ts` `exportAll` (pool of 4 with a
-  shared `cursor`), `windows/src/ui/queue.ts` exporting status.
-- **Files**: `MainViewModel.kt` (new function), `HomeScreen.kt`
-  (add a "导出全部" button in the TopAppBar `actions` next to "清空", or as
-  a second FAB), `EditScreen.kt` (no change needed).
-- **Constants**: `EXPORT_CONCURRENCY = 4` to match Windows.
-- **Acceptance**: load 10 images → tap "导出全部" → see badges pulse
-  through EXPORTING → EXPORTED in parallel, final snackbar reports counts.
-- **Edge**: if `output.deleteOriginal` is on, the delete IntentSender
-  approach serializes (one system dialog at a time). Batch all delete
-  URIs together and issue **one** `createDeleteRequest` (or
-  `contentResolver.delete` loop) after all exports succeed.
 
 ### Milestone Nav — Swipe between images in editor
 
@@ -378,7 +363,7 @@ node scripts/bump.mjs major      # 0.13.2 → 1.0.0
 | 8 handles cannot be grabbed; drag pans the canvas | Two `pointerInput` modifiers — outer `awaitEachGesture` for handles + inner `detectTransformGestures` for pan/zoom. The transform detector advanced past touch slop on the down pointer before our handle hit-test fired | Replaced with a single `pointerInput` that hit-tests on `awaitFirstDown` and self-dispatches: single pointer → handle/move/pan, ≥2 pointers → pinch+pan. |
 | FilterChip selected vs unselected unclear | Material 3 FilterChip's selected state is a tonal fill that some users couldn't distinguish from default | Replaced with `SingleChoiceSegmentedButtonRow + SegmentedButton` (filled + check icon). |
 | Snackbar never appears | Original code put `SnackbarHost` only inside `HomeScreen`'s Scaffold; events from `EditScreen` had no host to render in | Lift `SnackbarHostState` to `Root`, pass into both screens' Scaffolds. |
-| Delete-original silently failed | Photo Picker returns read-only URIs by design; `MediaStore.createDeleteRequest` returns an IntentSender but the system dialog refuses to delete | Two routes: (a) reverse-lookup MediaStore via name+size (worked sometimes); (b) Codex switched picker to SAF `ACTION_OPEN_DOCUMENT` with persistable write grants, which gives directly-deletable URIs. (b) is the production approach. |
+| Delete-original silently failed | Photo Picker returns read-only URIs by design; reverse-looking up MediaStore by name/size is unreliable on ColorOS/OEM ROMs | Use SAF `ACTION_OPEN_DOCUMENT` with persistable grants. For deletion, prefer `MediaStore.createTrashRequest` when the SAF URI maps to media; otherwise fallback to direct SAF delete. |
 | `nohup gradlew ... | tail` returns exit 0 even when gradle failed | Pipeline exit code defaults to the last command's. | Use `${PIPESTATUS[0]}` (bash) to read the gradle exit, or `set -o pipefail`. |
 | Setup script downloads cmdline-tools but components silently skipped | `sdkmanager <pkg>` runs before `--licenses` was accepted; without licenses, it skips and exits 0 | Order: accept licenses first via `--licenses` with a temp file of `y\r\n` lines, then install components, then verify each binary exists on disk. See `setup-android-sdk.ps1`. |
 
@@ -390,8 +375,8 @@ node scripts/bump.mjs major      # 0.13.2 → 1.0.0
 2. `JAVA_HOME=… ./gradlew :core:test` — sanity-check algorithm still green.
 3. `JAVA_HOME=… ./gradlew :app:assembleRelease ; echo EXIT=${PIPESTATUS[0]}`
    — sanity-check it still builds.
-4. Pick **Milestone M4** (concurrent batch export + per-item progress) next.
-   Then proceed in order: Nav → Haptic → i18n →
+4. Pick **Milestone Nav** (swipe between images in editor) next.
+   Then proceed in order: Haptic → i18n →
    Settings → Polish → Release.
 
 ---
