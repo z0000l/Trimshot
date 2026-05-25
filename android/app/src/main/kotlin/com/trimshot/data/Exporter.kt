@@ -49,14 +49,46 @@ object Exporter {
     /**
      * 构造删除原图的授权请求 IntentSender。
      *
-     * - **API 30+(Android 11+)**:走 `MediaStore.createDeleteRequest`,
-     *   系统弹"确认删除?"对话框,用户授权后一并删除。
-     * - **API 29 及以下**:不支持自动删除,返回 null。UI 层据此灰掉开关。
+     * Photo Picker 给的是只读 Picker URI(`content://media/picker/0/...`),
+     * `MediaStore.createDeleteRequest` 只吃 MediaStore URI(`content://media/external/...`),
+     * 直接传 Picker URI 系统对话框会无声失败。这里三策略转一次:
+     *   1. 已经是 external MediaStore URI → 原样用
+     *   2. **Android 14+**(API 34):用 `MediaStore.getMediaUri()` 官方转
+     *   3. 回退:`query MediaColumns._ID` 拼 URI(对 Picker URI 不一定 work)
+     *
+     * 转不出来则返回 null,UI 层据此提示用户"此源无法自动删除"。
      */
     fun buildDeleteRequest(context: Context, uris: List<Uri>): IntentSender? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || uris.isEmpty()) return null
+        val mediaUris = uris.mapNotNull { toMediaStoreUri(context, it) }
+        if (mediaUris.isEmpty()) return null
         return runCatching {
-            MediaStore.createDeleteRequest(context.contentResolver, uris).intentSender
+            MediaStore.createDeleteRequest(context.contentResolver, mediaUris).intentSender
+        }.getOrNull()
+    }
+
+    /** 把 Photo Picker / Document URI 转成 MediaStore external 图片 URI。 */
+    private fun toMediaStoreUri(context: Context, uri: Uri): Uri? {
+        // 1. 已经是 content://media/external/images/media/{id}
+        val segs = uri.pathSegments
+        if (uri.authority == MediaStore.AUTHORITY && segs.firstOrNull() == "external") return uri
+
+        // 2. Android 14+ 官方 API,把 Picker URI 转 MediaStore URI
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            runCatching { MediaStore.getMediaUri(context, uri) }.getOrNull()?.let { return it }
+        }
+
+        // 3. 回退:query _ID 拼 EXTERNAL_CONTENT_URI/{id}
+        return runCatching {
+            context.contentResolver.query(
+                uri, arrayOf(MediaStore.MediaColumns._ID), null, null, null,
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    val id = c.getLong(0)
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                        .buildUpon().appendPath(id.toString()).build()
+                } else null
+            }
         }.getOrNull()
     }
 
