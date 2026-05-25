@@ -1,16 +1,19 @@
 package com.trimshot.data
 
-import android.Manifest
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.content.IntentSender
 import android.content.pm.PackageManager
+import android.database.Cursor
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
+import android.os.Process
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import com.trimshot.core.CropRect
@@ -25,8 +28,8 @@ import java.io.IOException
  * Android 10 (Q, API 29) 起 MediaStore 提供 IS_PENDING 机制:先写入再发布,
  * 避免半写状态被相册 app 看到。
  *
- * 删除原图(导出后 "删除原图" 勾选触发):Android 11+ 用
- * `MediaStore.createDeleteRequest` 弹系统授权对话框 —— 由 UI 层启动。
+ * 删除原图(导出后 "移入回收站" 勾选触发):Android 11+ 用
+ * `MediaStore.createTrashRequest` 弹系统授权对话框 —— 由 UI 层启动。
  */
 object Exporter {
 
@@ -50,23 +53,27 @@ object Exporter {
         }
     }
 
-    /** 删除请求的结果 —— sender 非空表示可以启动系统对话框;否则 reason 说明失败在哪一步。 */
-    data class DeleteAttempt(val sender: IntentSender? = null, val reason: String? = null)
+    /** 删除请求的结果 —— sender 非空表示要启动系统对话框;deleted 非空表示已通过 SAF 删除。 */
+    data class DeleteAttempt(
+        val sender: IntentSender? = null,
+        val deleted: List<Uri> = emptyList(),
+        val reason: String? = null,
+    )
 
     /**
-     * 构造删除原图的授权请求。Photo Picker 给的 URI 是只读凭证,
-     * 需要先转成可删的 MediaStore URI;转换路径:
+     * 构造移入系统回收站的授权请求。Photo Picker 给的 URI 是只读凭证,
+     * 需要先转成真正可操作的 MediaStore item URI;转换路径:
      *   1. 已经是 `content://media/external/...` → 原样用
-     *   2. **Android 14+**:`MediaStore.getMediaUri()` 官方转
-     *   3. 拿 Picker URI 的 (DISPLAY_NAME, SIZE) **反查 MediaStore.Images.Media**
-     *      (严格匹配 name+size 失败 → 退到只 name 匹配)
+     *   2. SAF DocumentsProvider URI → `MediaStore.getMediaUri()`
+     *   3. Photo Picker URI → 先取嵌入的 MediaStore id,再用元数据校验
+     *   4. 拿 Picker URI 的 (_data / DISPLAY_NAME / SIZE / DATE_TAKEN) 反查
      *
-     * 反查需要 `READ_MEDIA_IMAGES` 权限。云端同步图(Google Photos)可能根本
-     * 不在 MediaStore 索引里 —— 那就只能让用户手动删。
+     * 反查需要照片读取权限。云端同步图或 OEM 未索引图可能没有本地 MediaStore
+     * item —— 这种情况只能让用户在系统相册里手动处理。
      */
     fun buildDeleteRequest(context: Context, uris: List<Uri>): DeleteAttempt {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            return DeleteAttempt(reason = "需 Android 11+ 才支持 createDeleteRequest")
+            return DeleteAttempt(reason = "需 Android 11+ 才支持系统回收站请求")
         }
         if (uris.isEmpty()) return DeleteAttempt(reason = "无源 URI")
 
@@ -75,102 +82,270 @@ object Exporter {
         val errors = results.mapNotNull { it.error }
 
         if (mediaUris.isEmpty()) {
+            val documentDelete = deleteWritableDocuments(context, uris)
+            if (documentDelete.deleted.isNotEmpty()) {
+                return documentDelete
+            }
             return DeleteAttempt(reason = errors.joinToString("; ").take(140))
         }
         return try {
             DeleteAttempt(
-                sender = MediaStore.createDeleteRequest(
-                    context.contentResolver, mediaUris,
+                sender = MediaStore.createTrashRequest(
+                    context.contentResolver, mediaUris, true,
                 ).intentSender
             )
         } catch (e: Throwable) {
-            DeleteAttempt(reason = "createDeleteRequest:${e.message?.take(80)}")
+            val documentDelete = deleteWritableDocuments(context, uris)
+            if (documentDelete.deleted.isNotEmpty()) {
+                documentDelete
+            } else {
+                DeleteAttempt(reason = "createTrashRequest:${e.message?.take(80)}")
+            }
         }
     }
 
     private data class ResolveResult(val uri: Uri? = null, val error: String? = null)
 
-    /** 把 Picker / Document URI 转成可 delete 的 MediaStore URI,带诊断信息。 */
+    /** 把 Picker / Document URI 转成可移入回收站的 MediaStore URI,带诊断信息。 */
     private fun toMediaStoreUriDiag(context: Context, uri: Uri): ResolveResult {
-        val segs = uri.pathSegments
-        if (uri.authority == MediaStore.AUTHORITY && segs.firstOrNull() == "external") {
+        if (isConcreteMediaUri(uri)) {
             return ResolveResult(uri = uri)
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             runCatching { MediaStore.getMediaUri(context, uri) }
-                .getOrNull()?.let { return ResolveResult(uri = it) }
+                .getOrNull()
+                ?.takeIf(::isConcreteMediaUri)
+                ?.let { return ResolveResult(uri = it) }
         }
 
-        val ns = queryNameSize(context, uri)
-            ?: return ResolveResult(error = "读不到 Picker URI 的 DISPLAY_NAME/SIZE")
-        val (name, size) = ns
+        val meta = querySourceMeta(context, uri)
+            ?: return ResolveResult(error = "读不到源 URI 元数据")
+
+        resolvePickerEmbeddedId(context, uri, meta)?.let { return ResolveResult(uri = it) }
+
+        meta.data?.takeIf { it.isNotBlank() }?.let { dataPath ->
+            dataPathMatch(context, dataPath)?.let { return ResolveResult(uri = it) }
+        }
+
+        val name = meta.name?.takeIf { it.isNotBlank() }
+            ?: return ResolveResult(error = "读不到源图 DISPLAY_NAME")
 
         // 先严格 (name + size) 匹配
-        strictMatch(context, name, size)?.let { return ResolveResult(uri = it) }
-        // 退到只匹配 name(SIZE 可能 Picker / MediaStore 略有出入)
+        meta.size?.takeIf { it > 0 }?.let { size ->
+            strictMatch(context, name, size)?.let { return ResolveResult(uri = it) }
+        }
+        // 再按 name + date_taken 匹配
+        meta.dateTaken?.takeIf { it > 0 }?.let { dateTaken ->
+            dateTakenMatch(context, name, dateTaken)?.let { return ResolveResult(uri = it) }
+        }
+        // 最后退到只匹配 name,但必须唯一,避免同名图误删。
         looseMatch(context, name)?.let { return ResolveResult(uri = it) }
 
-        return ResolveResult(error = "MediaStore 查无 \"$name\"(size=$size)— 可能是云端图未索引")
+        return ResolveResult(
+            error = "MediaStore 查无 \"$name\"(size=${meta.size ?: "未知"})— 可能是云端图或 OEM 未索引"
+        )
     }
 
-    private fun queryNameSize(context: Context, uri: Uri): Pair<String, Long>? = runCatching {
+    private data class SourceMeta(
+        val name: String? = null,
+        val size: Long? = null,
+        val data: String? = null,
+        val mimeType: String? = null,
+        val dateTaken: Long? = null,
+    )
+
+    private fun isConcreteMediaUri(uri: Uri): Boolean {
+        if (uri.authority != MediaStore.AUTHORITY) return false
+        if (uri.pathSegments.firstOrNull() == "picker") return false
+        return uri.lastPathSegment?.toLongOrNull() != null
+    }
+
+    private fun querySourceMeta(context: Context, uri: Uri): SourceMeta? {
+        val projections = listOf(
+            arrayOf(
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.SIZE,
+                MediaStore.MediaColumns.DATA,
+                MediaStore.MediaColumns.MIME_TYPE,
+                MediaStore.MediaColumns.DATE_TAKEN,
+            ),
+            arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+        )
+        for (projection in projections) {
+            val meta = runCatching {
+                context.contentResolver.query(uri, projection, null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.toSourceMeta() else null
+                }
+            }.getOrNull()
+            if (meta != null && meta.hasUsefulIdentity()) return meta
+        }
+        return null
+    }
+
+    private fun Cursor.toSourceMeta(): SourceMeta {
+        return SourceMeta(
+            name = stringOrNull(MediaStore.MediaColumns.DISPLAY_NAME)
+                ?: stringOrNull(OpenableColumns.DISPLAY_NAME),
+            size = longOrNull(MediaStore.MediaColumns.SIZE)
+                ?: longOrNull(OpenableColumns.SIZE),
+            data = stringOrNull(MediaStore.MediaColumns.DATA),
+            mimeType = stringOrNull(MediaStore.MediaColumns.MIME_TYPE),
+            dateTaken = longOrNull(MediaStore.MediaColumns.DATE_TAKEN),
+        )
+    }
+
+    private fun SourceMeta.hasUsefulIdentity(): Boolean {
+        return !name.isNullOrBlank() || !data.isNullOrBlank()
+    }
+
+    private fun Cursor.stringOrNull(column: String): String? {
+        val idx = getColumnIndex(column)
+        return if (idx >= 0 && !isNull(idx)) getString(idx) else null
+    }
+
+    private fun Cursor.longOrNull(column: String): Long? {
+        val idx = getColumnIndex(column)
+        return if (idx >= 0 && !isNull(idx)) getLong(idx) else null
+    }
+
+    private fun resolvePickerEmbeddedId(
+        context: Context,
+        uri: Uri,
+        source: SourceMeta,
+    ): Uri? {
+        if (uri.authority != MediaStore.AUTHORITY) return null
+        val segs = uri.pathSegments
+        if (segs.firstOrNull() != "picker") return null
+        val mediaIdx = segs.indexOf("media")
+        val id = segs.getOrNull(mediaIdx + 1)?.toLongOrNull() ?: return null
+        val candidate = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+        return when (verifyCandidate(context, candidate, source)) {
+            CandidateMatch.REJECT -> null
+            CandidateMatch.ACCEPT,
+            CandidateMatch.UNKNOWN -> candidate
+        }
+    }
+
+    private enum class CandidateMatch { ACCEPT, REJECT, UNKNOWN }
+
+    private fun verifyCandidate(context: Context, uri: Uri, source: SourceMeta): CandidateMatch {
+        val target = queryMediaMeta(context, uri) ?: return CandidateMatch.UNKNOWN
+        val sourcePath = source.data
+        val targetPath = target.data
+        if (!sourcePath.isNullOrBlank() && !targetPath.isNullOrBlank()) {
+            return if (sourcePath == targetPath) CandidateMatch.ACCEPT else CandidateMatch.REJECT
+        }
+
+        val sourceName = source.name
+        val targetName = target.name
+        if (!sourceName.isNullOrBlank() && !targetName.isNullOrBlank() && sourceName != targetName) {
+            return CandidateMatch.REJECT
+        }
+        if (source.size != null && target.size != null && source.size == target.size) {
+            return CandidateMatch.ACCEPT
+        }
+        if (!sourceName.isNullOrBlank() && sourceName == targetName) {
+            return CandidateMatch.ACCEPT
+        }
+        return CandidateMatch.UNKNOWN
+    }
+
+    private fun queryMediaMeta(context: Context, uri: Uri): SourceMeta? = runCatching {
         context.contentResolver.query(
             uri,
-            arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
-            null, null, null,
-        )?.use { c ->
-            if (c.moveToFirst()) {
-                val n = c.getString(0) ?: return@use null
-                val s = c.getLong(1)
-                n to s
-            } else null
-        }
+            arrayOf(
+                MediaStore.Images.Media.DISPLAY_NAME,
+                MediaStore.Images.Media.SIZE,
+                MediaStore.Images.Media.DATA,
+                MediaStore.Images.Media.MIME_TYPE,
+                MediaStore.Images.Media.DATE_TAKEN,
+            ),
+            null,
+            null,
+            null,
+        )?.use { c -> if (c.moveToFirst()) c.toSourceMeta() else null }
     }.getOrNull()
 
+    private fun dataPathMatch(context: Context, dataPath: String): Uri? = queryUniqueImageUri(
+        context,
+        "${MediaStore.Images.Media.DATA} = ?",
+        arrayOf(dataPath),
+    )
+
     private fun strictMatch(context: Context, name: String, size: Long): Uri? = runCatching {
-        context.contentResolver.query(
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-            arrayOf(MediaStore.Images.Media._ID),
+        queryUniqueImageUri(
+            context,
             "${MediaStore.Images.Media.DISPLAY_NAME} = ? AND ${MediaStore.Images.Media.SIZE} = ?",
             arrayOf(name, size.toString()),
-            null,
-        )?.use { c ->
-            if (c.moveToFirst()) {
-                val id = c.getLong(0)
-                ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
-            } else null
-        }
+        )
+    }.getOrNull()
+
+    private fun dateTakenMatch(context: Context, name: String, dateTaken: Long): Uri? = runCatching {
+        queryUniqueImageUri(
+            context,
+            "${MediaStore.Images.Media.DISPLAY_NAME} = ? AND ${MediaStore.Images.Media.DATE_TAKEN} = ?",
+            arrayOf(name, dateTaken.toString()),
+        )
     }.getOrNull()
 
     private fun looseMatch(context: Context, name: String): Uri? = runCatching {
+        queryUniqueImageUri(
+            context,
+            "${MediaStore.Images.Media.DISPLAY_NAME} = ?",
+            arrayOf(name),
+        )
+    }.getOrNull()
+
+    private fun queryUniqueImageUri(
+        context: Context,
+        selection: String,
+        selectionArgs: Array<String>,
+    ): Uri? {
+        val matches = mutableListOf<Uri>()
         context.contentResolver.query(
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
             arrayOf(MediaStore.Images.Media._ID),
-            "${MediaStore.Images.Media.DISPLAY_NAME} = ?",
-            arrayOf(name),
+            selection,
+            selectionArgs,
             null,
         )?.use { c ->
-            if (c.moveToFirst()) {
+            while (c.moveToNext() && matches.size < 2) {
                 val id = c.getLong(0)
-                ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
-            } else null
+                matches +=
+                    ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+            }
         }
-    }.getOrNull()
-
-    /** 当前是否已授予读取媒体的权限 —— UI 层据此决定 Switch 是否真打开。 */
-    fun hasReadMediaPermission(context: Context): Boolean {
-        return context.checkSelfPermission(requiredReadPermission()) ==
-            PackageManager.PERMISSION_GRANTED
+        return if (matches.size == 1) matches.first() else null
     }
 
-    /** 当前 SDK 该用哪个读媒体权限。 */
-    fun requiredReadPermission(): String {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            Manifest.permission.READ_MEDIA_IMAGES
-        } else {
-            Manifest.permission.READ_EXTERNAL_STORAGE
+    private fun deleteWritableDocuments(context: Context, uris: List<Uri>): DeleteAttempt {
+        val deleted = mutableListOf<Uri>()
+        val errors = mutableListOf<String>()
+        for (uri in uris) {
+            if (!DocumentsContract.isDocumentUri(context, uri)) continue
+            if (!hasWriteUriPermission(context, uri)) {
+                errors += "Document URI 无写入授权"
+                continue
+            }
+            val ok = runCatching {
+                DocumentsContract.deleteDocument(context.contentResolver, uri)
+            }.getOrElse { e ->
+                errors += "DocumentsContract.deleteDocument:${e.message?.take(80)}"
+                false
+            }
+            if (ok) deleted += uri else errors += "DocumentsProvider 拒绝删除"
         }
+        return DeleteAttempt(deleted = deleted, reason = errors.joinToString("; ").take(140))
+    }
+
+    private fun hasWriteUriPermission(context: Context, uri: Uri): Boolean {
+        return context.checkUriPermission(
+            uri,
+            Process.myPid(),
+            Process.myUid(),
+            Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+        ) == PackageManager.PERMISSION_GRANTED
     }
 
     /** 删除功能是否可用 —— UI 用来决定 Switch 是否灰掉。 */

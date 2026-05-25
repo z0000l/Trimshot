@@ -179,6 +179,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val sender = attempt.sender
                     if (sender != null) {
                         _events.emit(UiEvent.DeleteRequest(sender, item.uri))
+                    } else if (attempt.deleted.contains(item.uri)) {
+                        confirmDeleted(item.uri)
+                        _events.emit(UiEvent.Toast("已删除原图:${item.name}"))
                     } else {
                         _events.emit(UiEvent.Toast("删除失败:${attempt.reason ?: "未知原因"}"))
                     }

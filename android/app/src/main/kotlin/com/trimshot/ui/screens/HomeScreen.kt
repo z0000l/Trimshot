@@ -1,7 +1,11 @@
 package com.trimshot.ui.screens
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Image
+import androidx.compose.ui.platform.LocalContext
 import com.trimshot.data.QueueItem
 import com.trimshot.ui.theme.BrandLogo
 
@@ -65,18 +70,27 @@ fun HomeScreen(
     onItemClick: (Int) -> Unit,
     onClear: () -> Unit,
 ) {
-    // Photo Picker —— API 33+ 原生,旧版自动回落到 ACTION_OPEN_DOCUMENT。
+    val context = LocalContext.current
+    // SAF 文档选择器 —— 返回用户主动授权的 Document URI;比 Photo Picker 只读 URI 更适合后续删除原图。
     val picker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 20),
-    ) { uris ->
-        if (uris.isNotEmpty()) onPick(uris)
+        contract = OpenImagesForEdit(),
+    ) { picked ->
+        picked.uris.forEach { uri ->
+            listOf(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            ).forEach { flag ->
+                if (picked.flags and flag != 0) {
+                    runCatching {
+                        context.contentResolver.takePersistableUriPermission(uri, flag)
+                    }
+                }
+            }
+        }
+        if (picked.uris.isNotEmpty()) onPick(picked.uris)
     }
     val launchPicker = {
-        picker.launch(
-            androidx.activity.result.PickVisualMediaRequest(
-                ActivityResultContracts.PickVisualMedia.ImageOnly
-            )
-        )
+        picker.launch(Unit)
     }
 
     Scaffold(
@@ -121,6 +135,40 @@ fun HomeScreen(
         } else {
             QueueGrid(items = items, onItemClick = onItemClick, contentPadding = padding)
         }
+    }
+}
+
+private data class PickedImages(val uris: List<Uri>, val flags: Int)
+
+private class OpenImagesForEdit : ActivityResultContract<Unit, PickedImages>() {
+    override fun createIntent(context: Context, input: Unit): Intent {
+        return Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+            )
+        }
+    }
+
+    override fun parseResult(resultCode: Int, intent: Intent?): PickedImages {
+        if (resultCode != Activity.RESULT_OK || intent == null) {
+            return PickedImages(emptyList(), 0)
+        }
+        val uris = buildList {
+            val clipData = intent.clipData
+            if (clipData != null) {
+                for (i in 0 until clipData.itemCount) {
+                    clipData.getItemAt(i).uri?.let(::add)
+                }
+            } else {
+                intent.data?.let(::add)
+            }
+        }.take(20)
+        return PickedImages(uris, intent.flags)
     }
 }
 

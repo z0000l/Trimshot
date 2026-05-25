@@ -229,7 +229,7 @@ private fun ParamsPanel(
                 )
                 Box(Modifier.width(8.dp))
                 Text(
-                    text = if (Exporter.isDeleteSupported) "导出后删除原图" else "删除原图(需 Android 11+)",
+                    text = if (Exporter.isDeleteSupported) "导出后移入回收站" else "移入回收站(需 Android 11+)",
                     fontSize = 12.sp,
                     color = if (Exporter.isDeleteSupported)
                         MaterialTheme.colorScheme.onSurface
