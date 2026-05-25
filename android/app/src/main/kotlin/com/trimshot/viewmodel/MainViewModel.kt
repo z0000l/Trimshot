@@ -304,30 +304,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val attempt = withContext(Dispatchers.IO) {
             Exporter.buildDeleteRequest(getApplication(), sourceUris)
         }
-        val deletedSources = attempt.deleted.toSet()
-        deletedSources.forEach { confirmDeleted(it) }
+        val trashedSources = attempt.trashed.toSet()
+        trashedSources.forEach { confirmDeleted(it) }
 
         val sender = attempt.sender
         if (sender != null) {
-            val pending = attempt.pending.ifEmpty { sourceUris.filterNot(deletedSources::contains) }
-            val willDeleteAll = (deletedSources + pending).containsAll(sourceUris)
+            val pending = attempt.pending.ifEmpty { sourceUris.filterNot(trashedSources::contains) }
+            val willDeleteAll = (trashedSources + pending).containsAll(sourceUris)
             _events.emit(
                 UiEvent.DeleteRequest(
                     sender = sender,
                     sourceUris = pending,
                     exportedUri = viewUri,
                     successMessage = exportMessage(successes.size, deleted = willDeleteAll),
-                    fallbackMessage = exportMessage(successes.size, deleted = deletedSources.containsAll(sourceUris)),
+                    fallbackMessage = exportMessage(successes.size, deleted = trashedSources.containsAll(sourceUris)),
                     advanceAfter = advanceAfterDialog,
                 )
             )
             return true
         }
 
-        val deletedAll = deletedSources.containsAll(sourceUris)
+        val deletedAll = trashedSources.containsAll(sourceUris)
         _events.emit(UiEvent.Exported(viewUri, exportMessage(successes.size, deleted = deletedAll)))
         if (!deletedAll && attempt.reason != null) {
-            _events.emit(UiEvent.Toast("原图删除失败"))
+            _events.emit(UiEvent.Toast("原图未移入回收站"))
         }
         return false
     }

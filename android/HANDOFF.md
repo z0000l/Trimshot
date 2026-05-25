@@ -30,8 +30,8 @@
 | Field | Value |
 |---|---|
 | Android root | `C:\Users\40858\repos\image-crop\android` |
-| Latest tag/version | `versionName=0.15.0`, `versionCode=13` |
-| Last completed focus | Milestone M4 — Concurrent batch export + per-item progress |
+| Latest tag/version | `versionName=0.15.1`, `versionCode=14` |
+| Last completed focus | Delete-original safety: no direct-delete fallback when trash is unavailable |
 | Local mods on top | none expected after committing this handoff update |
 | `:core` test status | 15/15 passing (last verified, run `./gradlew :core:test` to reconfirm). |
 | `:app` build status | release builds cleanly to ~952 KB APK. |
@@ -50,11 +50,10 @@
   delete-original `Switch` + `READ_MEDIA_IMAGES` request, diagnostic Toast
   for delete-resolution failures.
 - **D**: Delete-original cleanup — picker uses SAF `ACTION_OPEN_DOCUMENT`
-  with persisted read/write grants; `Exporter.buildDeleteRequest` first
-  attempts direct `ContentResolver.delete`, falls back to
-  `DocumentsContract.deleteDocument`, and returns a
-  `RecoverableSecurityException` `IntentSender` when the system requires
-  additional confirmation.
+  with persisted read/write grants; deletion now uses public trash APIs only:
+  `MediaStore.createTrashRequest` for MediaStore-backed media, plus a
+  reflection-gated API 37+ `DocumentsContract.trashDocument` path. There is
+  no direct-delete fallback when trash is unavailable.
 - **S**: Snap-to-content UI integration — `QueueItem` stores `SnapData`
   from detection, `CropOverlay` snaps dragged handles / moved frames to
   row and column content edges within ~10dp, and the params panel exposes
@@ -64,7 +63,8 @@
   per-item badges live, emits simplified export snackbars, and batches
   delete-original requests after successful exports. Delete now prefers
   `MediaStore.createTrashRequest` when SAF URIs can map to system media,
-  falling back to direct SAF deletion only when the system trash path is unavailable.
+  then API 37+ `DocumentsContract.trashDocument`; it does not directly
+  delete originals when no public trash path is available.
 
 ---
 
@@ -153,7 +153,7 @@ Use this when implementing a feature already proven on Windows.
 | Settings panel | `windows/src/ui/settings.ts` | **TBD M6** |
 | i18n | `windows/src/i18n.ts` (zh-CN/en-US dict) | **TBD M6** (use `strings.xml` + `values-en/strings.xml`) |
 | Config persistence | `windows/src-tauri/src/commands.rs` (load/save_config) + `windows/src/config.ts` | **TBD M6** (use DataStore Preferences, dep already declared) |
-| Concurrent batch | `windows/src/main.ts` `exportAll` worker pool n=4 | **TBD M4** |
+| Concurrent batch | `windows/src/main.ts` `exportAll` worker pool n=4 | `MainViewModel.exportAll()` |
 | Brand logo geometry | `windows/scripts/gen-icons.mjs` | `app/.../ui/theme/Brand.kt` + drawable vector |
 
 ---
@@ -363,7 +363,7 @@ node scripts/bump.mjs major      # 0.13.2 → 1.0.0
 | 8 handles cannot be grabbed; drag pans the canvas | Two `pointerInput` modifiers — outer `awaitEachGesture` for handles + inner `detectTransformGestures` for pan/zoom. The transform detector advanced past touch slop on the down pointer before our handle hit-test fired | Replaced with a single `pointerInput` that hit-tests on `awaitFirstDown` and self-dispatches: single pointer → handle/move/pan, ≥2 pointers → pinch+pan. |
 | FilterChip selected vs unselected unclear | Material 3 FilterChip's selected state is a tonal fill that some users couldn't distinguish from default | Replaced with `SingleChoiceSegmentedButtonRow + SegmentedButton` (filled + check icon). |
 | Snackbar never appears | Original code put `SnackbarHost` only inside `HomeScreen`'s Scaffold; events from `EditScreen` had no host to render in | Lift `SnackbarHostState` to `Root`, pass into both screens' Scaffolds. |
-| Delete-original silently failed | Photo Picker returns read-only URIs by design; reverse-looking up MediaStore by name/size is unreliable on ColorOS/OEM ROMs | Use SAF `ACTION_OPEN_DOCUMENT` with persistable grants. For deletion, prefer `MediaStore.createTrashRequest` when the SAF URI maps to media; otherwise fallback to direct SAF delete. |
+| Delete-original silently failed | Photo Picker returns read-only URIs by design; reverse-looking up MediaStore by name/size is unreliable on ColorOS/OEM ROMs | Use SAF `ACTION_OPEN_DOCUMENT` with persistable grants. For deletion, prefer `MediaStore.createTrashRequest` when the SAF URI maps to media; API 37+ can use `DocumentsContract.trashDocument`. Do not call `deleteDocument` as fallback because it permanently deletes. |
 | `nohup gradlew ... | tail` returns exit 0 even when gradle failed | Pipeline exit code defaults to the last command's. | Use `${PIPESTATUS[0]}` (bash) to read the gradle exit, or `set -o pipefail`. |
 | Setup script downloads cmdline-tools but components silently skipped | `sdkmanager <pkg>` runs before `--licenses` was accepted; without licenses, it skips and exits 0 | Order: accept licenses first via `--licenses` with a temp file of `y\r\n` lines, then install components, then verify each binary exists on disk. See `setup-android-sdk.ps1`. |
 

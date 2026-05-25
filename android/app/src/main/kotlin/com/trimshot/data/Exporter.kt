@@ -1,6 +1,5 @@
 package com.trimshot.data
 
-import android.app.RecoverableSecurityException
 import android.content.ContentValues
 import android.content.Context
 import android.content.IntentSender
@@ -14,6 +13,7 @@ import android.provider.MediaStore
 import com.trimshot.core.CropRect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.lang.reflect.InvocationTargetException
 import java.io.IOException
 
 /**
@@ -48,18 +48,19 @@ object Exporter {
         }
     }
 
-    /** 删除请求的结果 —— sender 非空表示要启动系统对话框;deleted 非空表示已直接删除。 */
+    /** 删除请求的结果 —— sender 非空表示要启动系统回收站对话框;trashed 非空表示已移入回收站。 */
     data class DeleteAttempt(
         val sender: IntentSender? = null,
-        val deleted: List<Uri> = emptyList(),
+        val trashed: List<Uri> = emptyList(),
         val pending: List<Uri> = emptyList(),
         val reason: String? = null,
     )
 
     /**
-     * 删除用户通过 SAF 主动授权的源图。优先把可映射到 MediaStore 的图片交给
-     * 系统回收站,以利用 ColorOS / 国产 ROM 的相册回收站;无法回收站化时才
-     * fallback 到 SAF 直接删除。如果系统要求二次确认,返回 IntentSender。
+     * 把用户通过 SAF 主动授权的源图移入系统回收站。当前 Android 的稳定公开
+     * 回收站入口是 MediaStore.createTrashRequest;它只覆盖可映射到 MediaStore
+     * 的媒体项。未来 API 37+ 的 DocumentsContract.trashDocument 可覆盖支持
+     * 回收站的 DocumentsProvider。不要 fallback 到 deleteDocument,那是永久删除。
      */
     fun buildDeleteRequest(context: Context, uris: List<Uri>): DeleteAttempt {
         if (uris.isEmpty()) return DeleteAttempt(reason = "无源 URI")
@@ -91,76 +92,39 @@ object Exporter {
             }
         }
 
-        val deleted = mutableListOf<Uri>()
-        val errors = mutableListOf<String>()
-        var userAction: IntentSender? = null
-        val pending = mutableListOf<Uri>()
+        trashDocumentsIfSupported(context, uris)?.let { return it }
+        return DeleteAttempt(reason = "当前系统未提供可用回收站接口")
+    }
 
+    /**
+     * API 37+ 新增 DocumentsContract.trashDocument。当前 compileSdk=35,所以用
+     * reflection 做运行时兼容;Android 16(API 36)及以下会直接返回 null。
+     */
+    private fun trashDocumentsIfSupported(context: Context, uris: List<Uri>): DeleteAttempt? {
+        if (Build.VERSION.SDK_INT < API_DOCUMENTS_TRASH) return null
+        if (uris.any { !DocumentsContract.isDocumentUri(context, it) }) return null
+        val method = runCatching {
+            DocumentsContract::class.java.getMethod(
+                "trashDocument",
+                android.content.ContentResolver::class.java,
+                Uri::class.java,
+            )
+        }.getOrNull() ?: return null
+
+        val trashed = mutableListOf<Uri>()
         for (uri in uris) {
-            when (val result = deleteDirectly(context, uri)) {
-                DirectDeleteResult.Deleted -> deleted += uri
-                is DirectDeleteResult.NeedsUserAction -> {
-                    userAction = userAction ?: result.sender
-                    pending += uri
-                }
-                is DirectDeleteResult.Failed -> errors += result.reason
+            val result = try {
+                method.invoke(null, context.contentResolver, uri) as? Uri
+            } catch (e: InvocationTargetException) {
+                throw e.targetException
             }
+            if (result == null) return DeleteAttempt(
+                trashed = trashed,
+                reason = "DocumentsProvider 未支持回收站",
+            )
+            trashed += uri
         }
-
-        if (userAction != null) {
-            return DeleteAttempt(sender = userAction, deleted = deleted, pending = pending.distinct())
-        }
-
-        if (deleted.isNotEmpty()) {
-            return DeleteAttempt(deleted = deleted, reason = errors.joinToString("; ").take(140))
-        }
-        return DeleteAttempt(reason = errors.joinToString("; ").take(140).ifBlank { "无法删除源 URI" })
-    }
-
-    private sealed class DirectDeleteResult {
-        object Deleted : DirectDeleteResult()
-        data class NeedsUserAction(val sender: IntentSender) : DirectDeleteResult()
-        data class Failed(val reason: String) : DirectDeleteResult()
-    }
-
-    private fun deleteDirectly(context: Context, uri: Uri): DirectDeleteResult {
-        return try {
-            val rows = context.contentResolver.delete(uri, null, null)
-            if (rows > 0) DirectDeleteResult.Deleted else deleteDocumentUri(context, uri)
-        } catch (e: SecurityException) {
-            recoverableSender(e)?.let { DirectDeleteResult.NeedsUserAction(it) }
-                ?: DirectDeleteResult.Failed("无删除权限:${e.message?.take(80)}")
-        } catch (e: Throwable) {
-            if (DocumentsContract.isDocumentUri(context, uri)) {
-                deleteDocumentUri(context, uri)
-            } else {
-                DirectDeleteResult.Failed("ContentResolver.delete:${e.message?.take(80)}")
-            }
-        }
-    }
-
-    private fun deleteDocumentUri(context: Context, uri: Uri): DirectDeleteResult {
-        if (!DocumentsContract.isDocumentUri(context, uri)) {
-            return DirectDeleteResult.Failed("ContentResolver.delete 返回 0")
-        }
-        return try {
-            if (DocumentsContract.deleteDocument(context.contentResolver, uri)) {
-                DirectDeleteResult.Deleted
-            } else {
-                DirectDeleteResult.Failed("DocumentsProvider 拒绝删除")
-            }
-        } catch (e: SecurityException) {
-            recoverableSender(e)?.let { DirectDeleteResult.NeedsUserAction(it) }
-                ?: DirectDeleteResult.Failed("DocumentsProvider 无删除权限:${e.message?.take(80)}")
-        } catch (e: Throwable) {
-            DirectDeleteResult.Failed("DocumentsContract.deleteDocument:${e.message?.take(80)}")
-        }
-    }
-
-    @Suppress("NewApi")
-    private fun recoverableSender(e: SecurityException): IntentSender? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
-        return (e as? RecoverableSecurityException)?.userAction?.actionIntent?.intentSender
+        return DeleteAttempt(trashed = trashed)
     }
 
     private fun toTrashUri(context: Context, uri: Uri): Uri? {
@@ -176,6 +140,8 @@ object Exporter {
         if (uri.pathSegments.firstOrNull() == "picker") return false
         return uri.lastPathSegment?.toLongOrNull() != null
     }
+
+    private const val API_DOCUMENTS_TRASH = 37
 
     /** 删除功能是否可用 —— UI 用来决定 Switch 是否灰掉。 */
     val isDeleteSupported: Boolean
