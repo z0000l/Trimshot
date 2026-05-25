@@ -173,11 +173,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 mutate(idx) { it.copy(status = ItemStatus.EXPORTED) }
                 _events.emit(UiEvent.Exported(uri, item.name))
 
-                // 删除原图请求(仅 API 30+;UI 层启 IntentSender 后系统弹授权对话框)。
+                var waitingForDeleteDialog = false
+                // 删除原图请求:SAF 授权 URI 优先直接删除;必要时 UI 层启 IntentSender。
                 if (out.deleteOriginal) {
-                    val attempt = Exporter.buildDeleteRequest(getApplication(), listOf(item.uri))
+                    val attempt = withContext(Dispatchers.IO) {
+                        Exporter.buildDeleteRequest(getApplication(), listOf(item.uri))
+                    }
                     val sender = attempt.sender
                     if (sender != null) {
+                        waitingForDeleteDialog = true
                         _events.emit(UiEvent.DeleteRequest(sender, item.uri))
                     } else if (attempt.deleted.contains(item.uri)) {
                         confirmDeleted(item.uri)
@@ -188,7 +192,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
 
                 // 自动跳下一张未导出的;全部导完就回主屏。
-                advanceToNextPending()
+                if (!waitingForDeleteDialog) advanceToNextPending()
             } catch (e: Throwable) {
                 mutate(idx) { it.copy(status = ItemStatus.ERROR, error = e.message) }
                 _events.emit(UiEvent.Toast("导出失败:${e.message ?: "未知错误"}"))
@@ -225,6 +229,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 sealed class UiEvent {
     data class Toast(val message: String) : UiEvent()
     data class Exported(val uri: Uri, val sourceName: String) : UiEvent()
-    /** 请求 Activity 启动系统授权对话框删除原图(API 30+)。 */
+    /** 请求 Activity 启动系统授权对话框删除原图。 */
     data class DeleteRequest(val sender: IntentSender, val sourceUri: Uri) : UiEvent()
 }

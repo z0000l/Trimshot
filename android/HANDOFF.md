@@ -30,15 +30,15 @@
 | Field | Value |
 |---|---|
 | Android root | `C:\Users\40858\repos\image-crop\android` |
-| Latest tag/version | `versionName=0.13.2`, `versionCode=10` |
-| Last commit (claude) | `44a9482 fix(android): 删除原图反查放宽` |
-| Local mods on top (user/Codex) | `HomeScreen.kt` switched from Photo Picker to SAF `ACTION_OPEN_DOCUMENT` so URIs are persistable + deletable. `build.gradle.kts` bumped to 0.13.2. Not yet committed. |
+| Latest tag/version | `versionName=0.13.3`, `versionCode=11` |
+| Last completed focus | Milestone D — SAF URI direct delete cleanup |
+| Local mods on top | none expected after committing this handoff update |
 | `:core` test status | 15/15 passing (last verified, run `./gradlew :core:test` to reconfirm). |
 | `:app` build status | release builds cleanly to ~952 KB APK. |
 | Algorithm parity | full; SnapData wire-up to UI **not done** (see milestone M3.5 below). |
-| `MANIFEST` permissions | `READ_MEDIA_IMAGES` (API 33+), `READ_EXTERNAL_STORAGE maxSdk=32`. |
+| `MANIFEST` permissions | none for storage; SAF grants source-image access, MediaStore export needs no storage permission. |
 
-### Completed milestones (claude)
+### Completed milestones
 
 - **M1**: `:core` algorithm port + 15 JVM tests + scaffolding (Gradle Wrapper,
   mise `.mise.toml`, `setup-android-sdk.ps1`, Dockerfile).
@@ -49,22 +49,12 @@
   hoisted to Root, auto-advance to next pending image after export,
   delete-original `Switch` + `READ_MEDIA_IMAGES` request, diagnostic Toast
   for delete-resolution failures.
-
-### Local user/Codex modification (uncommitted as of writing)
-
-Codex switched the picker in `HomeScreen.kt` from
-`ActivityResultContracts.PickMultipleVisualMedia` to a custom
-`ActivityResultContract<Unit, PickedImages>` wrapping
-`Intent.ACTION_OPEN_DOCUMENT` with `FLAG_GRANT_READ_URI_PERMISSION`,
-`FLAG_GRANT_WRITE_URI_PERMISSION`, and
-`FLAG_GRANT_PERSISTABLE_URI_PERMISSION`. It calls
-`takePersistableUriPermission` on the returned URIs. This sidesteps the
-Photo Picker URI being read-only and gives the app deletable Document URIs.
-**Follow-up needed**: see milestone D below — `Exporter.buildDeleteRequest`
-still does the MediaStore-reverse-lookup dance designed for Picker URIs;
-with Document URIs you can likely just `contentResolver.delete(uri, …)` and
-catch `RecoverableSecurityException` for systems that need an additional
-prompt. Simplify accordingly and confirm behavior on a real device.
+- **D**: Delete-original cleanup — picker uses SAF `ACTION_OPEN_DOCUMENT`
+  with persisted read/write grants; `Exporter.buildDeleteRequest` first
+  attempts direct `ContentResolver.delete`, falls back to
+  `DocumentsContract.deleteDocument`, and returns a
+  `RecoverableSecurityException` `IntentSender` when the system requires
+  additional confirmation.
 
 ---
 
@@ -182,26 +172,6 @@ Use this when implementing a feature already proven on Windows.
 
 Listed in suggested execution order. Each item carries: scope, files,
 acceptance criteria, Windows reference for behavior parity.
-
-### Milestone D — Delete-original cleanup (small follow-up to Codex's picker change)
-
-- **Scope**: now that `HomeScreen` returns SAF Document URIs with persisted
-  read+write grants, `Exporter.buildDeleteRequest` can be drastically
-  simplified. The current code tries Picker→MediaStore reverse lookup; for
-  Document URIs you should:
-  1. Attempt `contentResolver.delete(uri, null, null)` first.
-  2. Catch `RecoverableSecurityException` (API 29+); on catch, grab
-     `.userAction.actionIntent.intentSender` and return that.
-  3. Catch generic failures → return `DeleteAttempt(reason=...)` so the
-     ViewModel toasts a useful message.
-- **Files**: `app/.../data/Exporter.kt`, possibly `MainViewModel.kt`
-  (no signature changes if you keep returning `DeleteAttempt`).
-- **Acceptance**: tap "导出后删除原图" Switch → export → original file
-  vanishes from the source folder without showing the "MediaStore 查无"
-  toast. Test with images both inside Photos and outside (e.g. a Downloads
-  folder image).
-- **Don't break**: the diagnostic `DeleteAttempt(reason=…)` plumbing — the
-  ViewModel relies on it for user feedback.
 
 ### Milestone S — Snap-to-content UI integration (parity with Windows 0.9.2)
 
@@ -434,15 +404,12 @@ node scripts/bump.mjs major      # 0.13.2 → 1.0.0
 
 ## 11. Suggested next session start
 
-1. `git -C ../.. status` — confirm Codex's HomeScreen change is the only
-   uncommitted delta. Decide whether to commit it as
-   `refactor(android): SAF picker for deletable URIs` before continuing.
+1. `git -C ../.. status` — confirm the working tree is clean.
 2. `JAVA_HOME=… ./gradlew :core:test` — sanity-check algorithm still green.
 3. `JAVA_HOME=… ./gradlew :app:assembleRelease ; echo EXIT=${PIPESTATUS[0]}`
    — sanity-check it still builds.
-4. Pick **Milestone D** (delete-original cleanup) first — it's a small
-   surgical follow-up to the SAF picker change and unblocks a clean delete
-   experience. Then proceed in order: S → M4 → Nav → Haptic → i18n →
+4. Pick **Milestone S** (snap-to-content UI integration) next. Then proceed
+   in order: M4 → Nav → Haptic → i18n →
    Settings → Polish → Release.
 
 ---
