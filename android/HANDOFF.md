@@ -30,12 +30,12 @@
 | Field | Value |
 |---|---|
 | Android root | `C:\Users\40858\repos\image-crop\android` |
-| Latest tag/version | `versionName=0.13.3`, `versionCode=11` |
-| Last completed focus | Milestone D — SAF URI direct delete cleanup |
+| Latest tag/version | `versionName=0.14.0`, `versionCode=12` |
+| Last completed focus | Milestone S — Snap-to-content UI integration |
 | Local mods on top | none expected after committing this handoff update |
 | `:core` test status | 15/15 passing (last verified, run `./gradlew :core:test` to reconfirm). |
 | `:app` build status | release builds cleanly to ~952 KB APK. |
-| Algorithm parity | full; SnapData wire-up to UI **not done** (see milestone M3.5 below). |
+| Algorithm parity | full; SnapData is wired into Android crop-handle snapping. |
 | `MANIFEST` permissions | none for storage; SAF grants source-image access, MediaStore export needs no storage permission. |
 
 ### Completed milestones
@@ -55,6 +55,10 @@
   `DocumentsContract.deleteDocument`, and returns a
   `RecoverableSecurityException` `IntentSender` when the system requires
   additional confirmation.
+- **S**: Snap-to-content UI integration — `QueueItem` stores `SnapData`
+  from detection, `CropOverlay` snaps dragged handles / moved frames to
+  row and column content edges within ~10dp, and the params panel exposes
+  an `吸附` toggle.
 
 ---
 
@@ -172,22 +176,6 @@ Use this when implementing a feature already proven on Windows.
 
 Listed in suggested execution order. Each item carries: scope, files,
 acceptance criteria, Windows reference for behavior parity.
-
-### Milestone S — Snap-to-content UI integration (parity with Windows 0.9.2)
-
-- **Scope**: `:core` already produces `SnapData` (per-row and per-column
-  edge lists). Wire it into `CropOverlay`'s handle drag so released handles
-  snap to nearby content boundaries within ~10dp.
-- **Reference**: Windows editor `windows/src/ui/editor.ts`
-  (`snapLeft/Right/Top/Bottom`, `nearestEdge`, threshold `SNAP_RANGE_PX`,
-  `Shift` to temporarily disable + persistent pill toast).
-- **Files**: `CropOverlay.kt` (apply snap inside `applyHandle` or before
-  `onRectChange`), pass `SnapData?` down from `QueueItem`, add a
-  visible "snap paused" pill (e.g. shown while a modifier key/long-press
-  is held, since Android has no Shift; consider a SegmentedButton-style
-  toggle in the params panel labeled `吸附`).
-- **Acceptance**: drag a handle past mostly-empty space — it sails through;
-  approach a content edge — handle snaps. Toggle off → handle moves freely.
 
 ### Milestone M4 — Concurrent batch export + per-item progress
 
@@ -307,12 +295,6 @@ acceptance criteria, Windows reference for behavior parity.
 - **JPEG with EXIF rotation**: `ImageDecoder` already applies orientation
   before our pipeline sees the pixels, so we should be fine. Verify with
   a rotated test image.
-- **Delete-then-advance race**: after a successful export with
-  delete-original, we both `confirmDeleted(uri)` (which removes the item
-  and reindexes) and call `advanceToNextPending()`. Re-check the order:
-  if `confirmDeleted` runs after the advance, the new `currentIndex` may
-  point to the wrong item. Test with 3+ images.
-
 ---
 
 ## 8. Build & test cheatsheet
@@ -408,8 +390,8 @@ node scripts/bump.mjs major      # 0.13.2 → 1.0.0
 2. `JAVA_HOME=… ./gradlew :core:test` — sanity-check algorithm still green.
 3. `JAVA_HOME=… ./gradlew :app:assembleRelease ; echo EXIT=${PIPESTATUS[0]}`
    — sanity-check it still builds.
-4. Pick **Milestone S** (snap-to-content UI integration) next. Then proceed
-   in order: M4 → Nav → Haptic → i18n →
+4. Pick **Milestone M4** (concurrent batch export + per-item progress) next.
+   Then proceed in order: Nav → Haptic → i18n →
    Settings → Polish → Release.
 
 ---

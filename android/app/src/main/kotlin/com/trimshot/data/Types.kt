@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import com.trimshot.core.CropParams
 import com.trimshot.core.CropRect
+import com.trimshot.core.SnapData
 
 /** 输出格式 —— 与 Windows 端 OutputConfig.format 三选一对齐。 */
 enum class OutputFormat(val mime: String, val ext: String) {
@@ -44,6 +45,7 @@ data class QueueItem(
     val rect: CropRect = CropRect(0, 0, width, height),
     val detected: Boolean = false,
     val sampledBg: Int = 0xFFFFFFFF.toInt(),
+    val snap: SnapData? = null,
     val status: ItemStatus = ItemStatus.PENDING,
     val error: String? = null,
 ) {
@@ -52,7 +54,8 @@ data class QueueItem(
         if (this === other) return true
         if (other !is QueueItem) return false
         return id == other.id && status == other.status && rect == other.rect &&
-            params == other.params && detected == other.detected
+            params == other.params && detected == other.detected &&
+            sampledBg == other.sampledBg && error == other.error && snap === other.snap
     }
     override fun hashCode(): Int = id.hashCode() * 31 + status.hashCode()
 }

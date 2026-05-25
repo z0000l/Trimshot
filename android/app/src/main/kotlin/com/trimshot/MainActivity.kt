@@ -50,6 +50,7 @@ private fun Root(viewModel: MainViewModel) {
     val items by viewModel.items.collectAsStateWithLifecycle()
     val currentIndex by viewModel.currentIndex.collectAsStateWithLifecycle()
     val output by viewModel.output.collectAsStateWithLifecycle()
+    val snapEnabled by viewModel.snapEnabled.collectAsStateWithLifecycle()
 
     val snackbar = remember { SnackbarHostState() }
 
@@ -101,6 +102,7 @@ private fun Root(viewModel: MainViewModel) {
         EditScreen(
             item = current,
             output = output,
+            snapEnabled = snapEnabled,
             snackbarHost = snackbar,
             onBack = { viewModel.backToHome() },
             onParamsChange = { viewModel.updateParams(currentIndex, it) },
@@ -108,6 +110,7 @@ private fun Root(viewModel: MainViewModel) {
             onReDetect = { viewModel.reDetect(currentIndex) },
             onOutputChange = { viewModel.setOutput(it) },
             onDeleteOriginalChange = onDeleteOriginalChange,
+            onSnapEnabledChange = { viewModel.setSnapEnabled(it) },
             onExport = { viewModel.exportCurrent() },
         )
     } else {

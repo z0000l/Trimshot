@@ -62,6 +62,7 @@ import kotlin.math.roundToInt
 fun EditScreen(
     item: QueueItem,
     output: OutputConfig,
+    snapEnabled: Boolean,
     snackbarHost: SnackbarHostState,
     onBack: () -> Unit,
     onParamsChange: (CropParams) -> Unit,
@@ -69,6 +70,7 @@ fun EditScreen(
     onReDetect: () -> Unit,
     onOutputChange: (OutputConfig) -> Unit,
     onDeleteOriginalChange: (Boolean) -> Unit,
+    onSnapEnabledChange: (Boolean) -> Unit,
     onExport: () -> Unit,
 ) {
     Scaffold(
@@ -105,10 +107,12 @@ fun EditScreen(
                 params = item.params,
                 output = output,
                 rect = item.rect,
+                snapEnabled = snapEnabled,
                 detected = item.detected,
                 onParamsChange = onParamsChange,
                 onOutputChange = onOutputChange,
                 onDeleteOriginalChange = onDeleteOriginalChange,
+                onSnapEnabledChange = onSnapEnabledChange,
                 onExport = onExport,
             )
         },
@@ -117,6 +121,8 @@ fun EditScreen(
             CropOverlay(
                 bitmap = item.bitmap,
                 cropRect = item.rect,
+                snapData = item.snap,
+                snapEnabled = snapEnabled,
                 onRectChange = onRectChange,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -149,10 +155,12 @@ private fun ParamsPanel(
     params: CropParams,
     output: OutputConfig,
     rect: CropRect,
+    snapEnabled: Boolean,
     detected: Boolean,
     onParamsChange: (CropParams) -> Unit,
     onOutputChange: (OutputConfig) -> Unit,
     onDeleteOriginalChange: (Boolean) -> Unit,
+    onSnapEnabledChange: (Boolean) -> Unit,
     onExport: () -> Unit,
 ) {
     Surface(tonalElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
@@ -238,6 +246,26 @@ private fun ParamsPanel(
                 )
                 Box(Modifier.weight(1f))
                 Button(onClick = onExport, enabled = detected) { Text("导出") }
+            }
+
+            Box(Modifier.height(8.dp))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(
+                    checked = snapEnabled,
+                    onCheckedChange = onSnapEnabledChange,
+                    enabled = detected,
+                )
+                Box(Modifier.width(8.dp))
+                // zh: 吸附; en: Snap
+                Text(
+                    text = "吸附",
+                    fontSize = 12.sp,
+                    color = if (detected)
+                        MaterialTheme.colorScheme.onSurface
+                    else
+                        MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

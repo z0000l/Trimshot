@@ -45,6 +45,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _output = MutableStateFlow(OutputConfig())
     val output: StateFlow<OutputConfig> = _output.asStateFlow()
 
+    private val _snapEnabled = MutableStateFlow(true)
+    val snapEnabled: StateFlow<Boolean> = _snapEnabled.asStateFlow()
+
     /** 一次性事件:导出成功 / 失败 / 删除请求 → UI 弹 Snackbar 或启 IntentSender。 */
     private val _events = MutableSharedFlow<UiEvent>(replay = 0, extraBufferCapacity = 8)
     val events: SharedFlow<UiEvent> = _events.asSharedFlow()
@@ -128,6 +131,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     rect = result.rect,
                     detected = result.detected,
                     sampledBg = result.bgColor,
+                    snap = result.snap,
                     status = if (result.detected) ItemStatus.READY else ItemStatus.ERROR,
                     error = if (result.detected) null else "未检测到主体",
                 )
@@ -150,6 +154,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setDeleteOriginal(enabled: Boolean) {
         _output.value = _output.value.copy(deleteOriginal = enabled)
+    }
+
+    fun setSnapEnabled(enabled: Boolean) {
+        _snapEnabled.value = enabled
     }
 
     fun exportCurrent() {
