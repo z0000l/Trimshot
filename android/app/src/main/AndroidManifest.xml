@@ -1,8 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Photo Picker 无需 READ_MEDIA_IMAGES 权限(API 33+ 自包含)。 -->
-    <!-- MediaStore 写入相册在 API 29+ 受分区存储保护,也无需声明 WRITE_EXTERNAL_STORAGE。 -->
+    <!-- Photo Picker 本身无需 READ_MEDIA_IMAGES 权限。但 Photo Picker 给的是
+         只读 Picker URI,无法用来 `MediaStore.createDeleteRequest` —— 这是 Android
+         的隐私设计。要做"导出后删除原图",需要读 MediaStore 反查真 URI,因此声明:
+           - API 33+:READ_MEDIA_IMAGES
+           - API 32 及以下:READ_EXTERNAL_STORAGE
+         权限只在用户开启删除原图开关时才请求,正常选图不弹。 -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
+    <!-- MediaStore 写入相册在 API 29+ 受分区存储保护,无需 WRITE_EXTERNAL_STORAGE。 -->
 
     <application
         android:name=".TrimShotApp"

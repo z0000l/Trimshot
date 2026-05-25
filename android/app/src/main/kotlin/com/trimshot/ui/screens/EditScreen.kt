@@ -219,10 +219,11 @@ private fun ParamsPanel(
 
             Box(Modifier.height(8.dp))
 
-            // 删除原图 + 导出按钮
+            // 删除原图 + 导出按钮 —— Switch 状态以 ViewModel 里 deleteOriginal 为准
+            // (权限拒绝时 ViewModel 不会被改成 true,Switch 自然回弹)。
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Switch(
-                    checked = output.deleteOriginal && Exporter.isDeleteSupported,
+                    checked = output.deleteOriginal,
                     onCheckedChange = onDeleteOriginalChange,
                     enabled = Exporter.isDeleteSupported,
                 )

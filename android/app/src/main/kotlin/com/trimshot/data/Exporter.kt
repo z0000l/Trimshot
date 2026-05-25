@@ -1,14 +1,18 @@
 package com.trimshot.data
 
+import android.Manifest
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.IntentSender
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import com.trimshot.core.CropRect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -67,29 +71,73 @@ object Exporter {
         }.getOrNull()
     }
 
-    /** 把 Photo Picker / Document URI 转成 MediaStore external 图片 URI。 */
+    /**
+     * 把 Photo Picker / Document URI 转成可 delete 的 MediaStore external 图片 URI。
+     *
+     * Photo Picker URI 是**只读凭证**(Android 隐私设计) —— 即使转成 MediaStore URI,
+     * 后续 `createDeleteRequest` 也要求 app 有 [Manifest.permission.READ_MEDIA_IMAGES]
+     * 权限才能成功。所以这套策略仅在权限授予后调用。
+     */
     private fun toMediaStoreUri(context: Context, uri: Uri): Uri? {
         // 1. 已经是 content://media/external/images/media/{id}
         val segs = uri.pathSegments
         if (uri.authority == MediaStore.AUTHORITY && segs.firstOrNull() == "external") return uri
 
-        // 2. Android 14+ 官方 API,把 Picker URI 转 MediaStore URI
+        // 2. Android 14+ 官方 API
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             runCatching { MediaStore.getMediaUri(context, uri) }.getOrNull()?.let { return it }
         }
 
-        // 3. 回退:query _ID 拼 EXTERNAL_CONTENT_URI/{id}
+        // 3. 拿 Picker URI 的 (DISPLAY_NAME, SIZE) 反查 MediaStore.Images.Media。
+        //    需要 READ_MEDIA_IMAGES (API 33+) / READ_EXTERNAL_STORAGE (老) 才能 query。
+        return resolveByNameAndSize(context, uri)
+    }
+
+    private fun resolveByNameAndSize(context: Context, pickerUri: Uri): Uri? {
+        val resolver = context.contentResolver
+        val (name, size) = runCatching {
+            resolver.query(
+                pickerUri,
+                arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                null, null, null,
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    val n = c.getString(0) ?: return@use null
+                    val s = c.getLong(1)
+                    n to s
+                } else null
+            }
+        }.getOrNull() ?: return null
+
         return runCatching {
-            context.contentResolver.query(
-                uri, arrayOf(MediaStore.MediaColumns._ID), null, null, null,
+            resolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Images.Media._ID),
+                "${MediaStore.Images.Media.DISPLAY_NAME} = ? AND ${MediaStore.Images.Media.SIZE} = ?",
+                arrayOf(name, size.toString()),
+                null,
             )?.use { c ->
                 if (c.moveToFirst()) {
                     val id = c.getLong(0)
-                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-                        .buildUpon().appendPath(id.toString()).build()
+                    ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
                 } else null
             }
         }.getOrNull()
+    }
+
+    /** 当前是否已授予读取媒体的权限 —— UI 层据此决定 Switch 是否真打开。 */
+    fun hasReadMediaPermission(context: Context): Boolean {
+        return context.checkSelfPermission(requiredReadPermission()) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    /** 当前 SDK 该用哪个读媒体权限。 */
+    fun requiredReadPermission(): String {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_IMAGES
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
     }
 
     /** 删除功能是否可用 —— UI 用来决定 Switch 是否灰掉。 */

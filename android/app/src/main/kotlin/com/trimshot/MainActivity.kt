@@ -12,18 +12,19 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.trimshot.data.Exporter
 import com.trimshot.ui.screens.EditScreen
 import com.trimshot.ui.screens.HomeScreen
 import com.trimshot.ui.theme.TrimShotTheme
 import com.trimshot.viewmodel.MainViewModel
 import com.trimshot.viewmodel.UiEvent
+import kotlinx.coroutines.launch
 
 /**
  * 单 Activity + ViewModel + Compose 屏间切换。
@@ -53,7 +54,9 @@ private fun Root(viewModel: MainViewModel) {
     val currentIndex by viewModel.currentIndex.collectAsStateWithLifecycle()
     val output by viewModel.output.collectAsStateWithLifecycle()
 
+    val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     // 记当前等待删除确认的源 Uri —— 系统对话框关掉后用来回收队列项。
     var pendingDeleteUri by remember { mutableStateOf<android.net.Uri?>(null) }
@@ -64,6 +67,30 @@ private fun Root(viewModel: MainViewModel) {
             pendingDeleteUri?.let { viewModel.confirmDeleted(it) }
         }
         pendingDeleteUri = null
+    }
+
+    // 读媒体权限 launcher —— 用户开"删除原图"Switch 时按需弹一次。
+    val permLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            viewModel.setDeleteOriginal(true)
+        } else {
+            scope.launch {
+                snackbar.showSnackbar("未授予读媒体权限,无法启用自动删除")
+            }
+        }
+    }
+
+    /** Switch onCheckedChange 委托:开 → 必要时弹权限;关 → 直接关。 */
+    val onDeleteOriginalChange: (Boolean) -> Unit = { enabled ->
+        if (!enabled) {
+            viewModel.setDeleteOriginal(false)
+        } else if (Exporter.hasReadMediaPermission(context)) {
+            viewModel.setDeleteOriginal(true)
+        } else {
+            permLauncher.launch(Exporter.requiredReadPermission())
+        }
     }
 
     // 收一次性事件 → Snackbar / IntentSender。
@@ -104,7 +131,7 @@ private fun Root(viewModel: MainViewModel) {
             onRectChange = { viewModel.updateRect(currentIndex, it) },
             onReDetect = { viewModel.reDetect(currentIndex) },
             onOutputChange = { viewModel.setOutput(it) },
-            onDeleteOriginalChange = { viewModel.setDeleteOriginal(it) },
+            onDeleteOriginalChange = onDeleteOriginalChange,
             onExport = { viewModel.exportCurrent() },
         )
     } else {
