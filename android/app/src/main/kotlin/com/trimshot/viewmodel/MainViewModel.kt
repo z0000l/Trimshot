@@ -174,13 +174,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _events.emit(UiEvent.Exported(uri, item.name))
 
                 // 删除原图请求(仅 API 30+;UI 层启 IntentSender 后系统弹授权对话框)。
-                // Photo Picker URI 不一定能转出 MediaStore URI,转不了就 Toast 告知。
                 if (out.deleteOriginal) {
-                    val sender = Exporter.buildDeleteRequest(getApplication(), listOf(item.uri))
+                    val attempt = Exporter.buildDeleteRequest(getApplication(), listOf(item.uri))
+                    val sender = attempt.sender
                     if (sender != null) {
                         _events.emit(UiEvent.DeleteRequest(sender, item.uri))
                     } else {
-                        _events.emit(UiEvent.Toast("此源无法自动删除(Photo Picker URI),请到相册手动删"))
+                        _events.emit(UiEvent.Toast("删除失败:${attempt.reason ?: "未知原因"}"))
                     }
                 }
 
