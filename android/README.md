@@ -1,169 +1,123 @@
-# 裁图大师 — Android 端
+🌐 [简体中文](./README.md) | 🇺🇸 [English](./README_en-US.md)
 
-把图片周围多余的纯色 / 透明留白快速、可视、可微调地裁掉。
-Android 端基于 **Kotlin + Jetpack Compose Material 3**。
+# 裁图大师 Android
 
-> 与 Windows 端(Tauri)共用同一套裁剪算法**语义**,两端独立实现 —— 同一张图、
-> 同一参数,裁剪矩形必须一致。Windows 端见 `../windows`。
+这是 TrimShot / 裁图大师的 Android 端实现，基于 Kotlin、Jetpack Compose 和 Material 3。它面向手机上的单张精修和小批量裁剪：选择图片后自动识别留白，进入编辑页用裁剪框、吸附、内缩/外扩和导出参数完成处理。
 
----
+根项目说明见 [`../README.md`](../README.md)，Windows 端见 [`../windows`](../windows/)。
 
-## 当前进度
+## 当前能力
 
-**Android M1 算法核心** —— `core/src/main/kotlin/com/trimshot/core/Crop.kt`,
-模式 A(纯色 / 透明)+ 模式 B(Sobel+膨胀+连通域)纯函数实现,与 Windows 端
-`windows/src-tauri/src/crop.rs` 一比一对应,附 15 个 JVM 单测。
+- SAF 文件选择，多选添加图片。
+- 图片队列、缩略图队列和队尾加号继续添加。
+- 纯色裁剪与智能识别两种模式。
+- 八手柄裁剪框、框内移动、双指缩放和平移。
+- 吸附到主体边缘，可调内缩与外扩。
+- 检测后自动把裁剪框放大到合适视图比例。
+- PNG / JPG / WebP 导出到 `Pictures/TrimShot`。
+- 明亮 / 深色主题手动切换。
+- 导出后可尝试把源图移入系统回收站。
 
-后续里程碑(对照 dev 文档 §5):
-- **M2 单张闭环** —— Photo Picker → Bitmap 解码 → 检测 → 红框 Compose 预览 → 导出
-- **M3 手动微调框** —— 八手柄拖拽 + 手势缩放 / 平移
-- **M4 批量** —— 队列 + 协程并发 + 进度
-- **M5 模式 B** —— 已在 core 实现,M2/M3 接通 UI
-- **M6 打磨** —— 设置面板、DataStore 持久化、主题、签名
+## 回收站说明
 
----
+Android 端只使用公开系统接口处理源图回收：
+
+- Android 11+：`MediaStore.createTrashRequest`
+- 未来 API 37+：反射调用 `DocumentsContract.trashDocument`
+
+应用不会 fallback 到 `deleteDocument` 或源 URI 的直接删除，因为那会绕过回收站并可能永久删除文件。部分 ColorOS / DocumentsProvider 场景无法把 SAF URI 映射到可回收的 MediaStore 项，系统会拒绝或无法确认进入回收站，这是平台限制。
 
 ## 环境要求
 
-| 依赖 | 怎么搞 |
-|------|--------|
-| **JDK 17+** | `mise install`(读本目录的 `.mise.toml` 自动装 Temurin 21) |
-| **Android SDK** (platform-tools + platforms;android-35 + build-tools;35.0.0) | 一行命令:`pwsh scripts/setup-android-sdk.ps1` |
-| **Gradle** | 不用装 —— Wrapper 已经在仓里(`./gradlew`),版本钉死 8.11.1 |
-| Android NDK | **不需要**(纯 Kotlin) |
+| 依赖 | 说明 |
+|---|---|
+| JDK 17+ | 推荐 JDK 21；仓库的 Gradle 配置以 Java 17 target 编译 |
+| Android SDK | `compileSdk = 35`，需要 Android platform/build-tools |
+| Gradle | 使用仓库自带 Wrapper |
 
----
+可选脚本：
 
-## 首次设置(命令行)
+```powershell
+cd android
+pwsh scripts/setup-android-sdk.ps1
+```
 
-如果你已经在用 [mise](https://mise.jdx.dev/) 管 JDK,流程是:
+## 构建与测试
 
 ```powershell
 cd android
 
-# 1. 装 JDK 21 + 自动设 ANDROID_HOME(读 .mise.toml)
-mise install
+# 纯 JVM 算法测试
+.\gradlew.bat :core:test
 
-# 2. 装 Android SDK 命令行工具链 + 必需组件(~1.5 GB,一次性)
-pwsh scripts/setup-android-sdk.ps1
-
-# 3. 跑算法单测(只用 JDK,不碰 SDK,~30 秒)
-./gradlew :core:test
-
-# 4. 出 debug APK(用于本地装机)
-./gradlew :app:assembleDebug
-# 产物:app/build/outputs/apk/debug/app-debug.apk
-
-# 5. 出 release APK(default debug 签名)
-./gradlew :app:assembleRelease
-# 产物:app/build/outputs/apk/release/app-release.apk
+# Release APK，当前使用 debug 签名便于本地安装
+.\gradlew.bat :app:assembleRelease
 ```
 
-没用 mise?装好 JDK 17+ 后,把 `ANDROID_HOME` 设到 `%LOCALAPPDATA%\Android\Sdk`,
-然后跳到第 2 步。
+产物：
 
-### Android Studio 用户
-
-直接 Android Studio Hedgehog+ 打开 `android/` 目录,IDE 自动同步,自动装 SDK,
-直接 Run。本仓的 Wrapper 文件 + `.mise.toml` IDE 都认。
-
----
-
-## Docker 构建(可选)
-
-完全本机零依赖出 APK,适合 CI 或重建:
-
-```bash
-docker build -t trimshot-android-build .
-docker run --rm -v "$(pwd):/work" trimshot-android-build "./gradlew :app:assembleRelease"
+```text
+android/app/build/outputs/apk/release/app-release.apk
 ```
 
-详见 `Dockerfile`。镜像基于 Eclipse Temurin JDK 21 + Android cmdline-tools,
-首次 build ~5 分钟。
+## 安装与签名冲突
 
----
+当前 release 构建临时使用 debug keystore 签名。如果设备上已经安装了同包名 `com.trimshot` 但签名不同的 APK，Android / ColorOS 会提示“已安装签名冲突的应用”。
 
-## 常用命令
+处理方式：
 
-```bash
-# 跑算法单元测试(只需 JDK,不需要 Android SDK)
-./gradlew :core:test
-
-# 装到连接的设备 / 模拟器
-./gradlew :app:installDebug
-
-# 出 release APK(默认 debug 签名 —— 仅自用,见下方签名说明)
-./gradlew :app:assembleRelease
-# 产物:app/build/outputs/apk/release/app-release.apk
+```powershell
+adb uninstall com.trimshot
+adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
----
+如果要保留旧数据，必须用旧版本相同 keystore 重新签名；Android 不允许不同证书的同包名应用覆盖升级。
 
-## 签名
+正式发布应改为自己的 release keystore，并保持后续版本签名一致。
 
-默认 release 配置走 **debug 签名**(`signingConfig = signingConfigs.getByName("debug")`),
-方便本地直接出 APK 装机自用。**正式发布要换成自己的 keystore**:
+## 工程结构
+
+```text
+android/
+├── app/                    Android 应用模块
+│   ├── src/main/kotlin/com/trimshot/
+│   │   ├── MainActivity.kt           Compose 根入口、路由、选图和系统回收站请求
+│   │   ├── data/                     图片加载、导出、队列类型
+│   │   ├── ui/components/            裁剪画布
+│   │   ├── ui/screens/               Home / Edit 屏
+│   │   └── ui/theme/                 主题与 logo
+│   └── build.gradle.kts
+├── core/                   纯 Kotlin/JVM 裁剪算法模块
+│   └── src/main/kotlin/com/trimshot/core/Crop.kt
+└── scripts/                SDK 与版本辅助脚本
+```
+
+## 版本
+
+版本号在 `app/build.gradle.kts` 中维护：
 
 ```kotlin
-// app/build.gradle.kts
-android {
-    signingConfigs {
-        create("release") {
-            storeFile = file(System.getenv("TRIMSHOT_KEYSTORE") ?: "release.jks")
-            storePassword = System.getenv("TRIMSHOT_KEYSTORE_PASSWORD")
-            keyAlias = System.getenv("TRIMSHOT_KEY_ALIAS")
-            keyPassword = System.getenv("TRIMSHOT_KEY_PASSWORD")
-        }
-    }
-    buildTypes {
-        release { signingConfig = signingConfigs.getByName("release") }
-    }
-}
+versionCode = 16
+versionName = "0.15.3"
 ```
 
-`.gitignore` 已经排除 `*.jks` / `*.keystore`,不会误入仓。
+递增脚本：
 
----
-
-## 项目结构
-
+```powershell
+cd android
+node scripts/bump.mjs patch
 ```
-android/
-├── settings.gradle.kts        多模块声明
-├── build.gradle.kts           根 build(只声明插件)
-├── gradle.properties          Gradle JVM 参数 / AndroidX 开关
-├── gradle/libs.versions.toml  版本目录
-├── core/                      纯 Kotlin/JVM 模块
-│   ├── build.gradle.kts
-│   └── src/
-│       ├── main/kotlin/com/trimshot/core/Crop.kt   ★ 算法核心
-│       └── test/kotlin/com/trimshot/core/CropTest.kt
-└── app/                       Android 应用模块
-    ├── build.gradle.kts
-    ├── proguard-rules.pro
-    └── src/main/
-        ├── AndroidManifest.xml
-        ├── kotlin/com/trimshot/
-        │   ├── TrimShotApp.kt       Application 入口
-        │   ├── MainActivity.kt      Compose 主入口(M1 阶段最小骨架)
-        │   └── ui/theme/Theme.kt    Material 3 主题(支持 Material You)
-        └── res/                     图标 / 主题 / 字符串资源
-```
-
----
-
-## 裁剪算法说明
-
-详见 `core/src/main/kotlin/com/trimshot/core/Crop.kt` 顶部 KDoc,
-**与 `../windows/src-tauri/src/crop.rs` 完全等价**。单测断言两端相同的
-预期裁剪矩形,作为跨端一致性验证。
-
----
 
 ## 已知限制
 
-- M1 阶段 UI 是个最小占位(只显示一行标题),Photo Picker / 编辑屏 / 批量导出
-  会在 M2~M6 逐步补齐。
-- Gradle Wrapper 二进制(`gradle-wrapper.jar`)未入仓,首次需手工生成或让
-  Android Studio 自动生成。
-- release 默认走 debug 签名,正式发布需换 keystore(见上)。
+- 编辑与导出基于降采样后的 Bitmap，移动端优先控制内存占用。
+- 源图回收站受 Android/OEM Provider 能力限制，不能保证所有 URI 都可回收。
+- 主题切换当前为会话内状态，后续可接入 DataStore 持久化。
+
+## 著作权与署名
+
+项目概念、产品构想、交互与视觉设计由项目发起人/维护者提出并主导。OpenAI Codex 与 Claude 作为 AI 辅助实现工具参与 Android 端代码生成、重构、排错和文档整理。除非另有书面约定，项目权利由项目发起人/维护者保留。
+
+## 许可
+
+见根目录 [`../LICENSE`](../LICENSE)：PolyForm Noncommercial License 1.0.0。

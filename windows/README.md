@@ -1,164 +1,154 @@
-# TrimShot — 图片留白裁剪工具(Windows)
+🌐 [简体中文](./README.md) | 🇺🇸 [English](./README_en-US.md)
 
-把图片周围多余的纯色 / 透明留白快速、可视、可微调地裁掉。
-Windows 端基于 **Tauri 2.x**(Rust 后端 + Vanilla TypeScript 前端)。
+# 裁图大师 Windows
 
-> 本目录是 Windows 端独立工程。Android 端见 `../android`(后续会话推进)。
+这是 TrimShot / 裁图大师的 Windows 端实现，基于 Tauri 2、Rust 和 Vanilla TypeScript。它提供完整桌面工作流：拖入图片、自动裁剪、精修裁剪框、批量导出、设置持久化和中英文界面。
 
----
+根项目说明见 [`../README.md`](../README.md)，Android 端见 [`../android`](../android/)。
 
-## 当前进度
+## 当前能力
 
-里程碑 **M1 → M6 全部完成**:
-
-- **M1 算法核心** — `src-tauri/src/crop.rs`,模式 A(纯色 / 透明留白裁剪)
-  纯函数实现,附 14 个单元测试。连通域分析取最大主体,自动丢弃远处的小孤岛
-  (角标 / 水印 / 噪点)。
-- **M2 单张闭环** — 拖入图片 → 自动检测 → 红框 + 压暗遮罩预览 → 八手柄
-  微调 → 导出,端到端跑通。三栏布局、深浅双主题、文件队列、参数面板。
-- **M3 编辑器缩放 / 平移** — 滚轮以光标为锚点缩放,中键 / 空格 / 空白处
-  拖拽平移;底栏带 − % + 适应 控件;裁剪框拖拽与平移手势互不抢占。
-- **M4 并发导出** — 批量导出走 4 路任务池,队列卡片实时显示「导出中」,
-  进度条边导出边走。
-- **M5 智能识别加强** — 模式 B 在 Sobel 之后加 3×3 形态学膨胀,
-  再复用模式 A 的连通域分析,自动去噪。
-- **M6 打磨** — 设置弹层(语言 / 主题 / 关于)、中英文 i18n 实时切换
-  (全部可见文字都翻译)、配置持久化到 `%AppData%/com.trimshot.app/config.json`
-  并自动从旧版 localStorage 迁移。
-
-附加项(详见 git log):拖拽吸附到主体边界(Shift 暂停)、导出后可选
-删除原图、中文名「裁图大师」、PolyForm Noncommercial 许可、
-GitHub Actions 自动出绿色版。
-
----
+- 拖放文件或通过系统对话框选择图片。
+- 图片队列、缩略图、状态徽标和批量操作。
+- 纯色裁剪与智能识别两种模式。
+- 红色裁剪框、框外压暗、八手柄拖拽。
+- 滚轮缩放、中键 / 空格 / 空白处平移。
+- 吸附到主体边界，支持 Shift 临时暂停吸附。
+- PNG / JPG / WebP 导出。
+- 四路并发批量导出。
+- 明亮 / 深色 / 跟随系统主题。
+- 中英文 i18n 实时切换。
+- 配置保存到 `%AppData%/com.trimshot.app/config.json`。
+- 绿色版单文件 exe 构建，也可构建 MSI / NSIS 安装包。
 
 ## 环境要求
 
-| 依赖 | 状态 | 说明 |
-|------|------|------|
-| Node.js ≥ 18 | 必须 | 前端构建 |
-| WebView2 Runtime | Win11 自带 | Tauri 运行时 |
-| Rust 工具链 | **需安装** | 见下 |
-| MSVC C++ 生成工具 + Windows SDK | **需安装** | Tauri 在 Windows 上的链接器依赖 |
+| 依赖 | 说明 |
+|---|---|
+| Node.js 18+ | 前端依赖与 Vite 构建 |
+| Rust toolchain | Tauri 后端与图像处理 |
+| MSVC C++ Build Tools | Windows 上链接 Tauri/Rust 程序 |
+| WebView2 Runtime | Windows 11 通常已内置 |
 
-### 安装 Rust 与 MSVC 生成工具
+推荐安装方式：
 
-二者缺一不可。**推荐方式**:
+1. 安装 [rustup](https://rustup.rs)。
+2. 按提示安装 Visual Studio Build Tools 2022，并勾选“使用 C++ 的桌面开发”。
+3. 重新打开终端并验证：
 
-1. 下载并运行 [rustup-init.exe](https://rustup.rs)。
-2. 安装程序会检测到缺少 Visual Studio C++ 生成工具,按提示让它**自动安装**即可
-   (或手动安装 “Visual Studio Build Tools 2022” 并勾选 **“使用 C++ 的桌面开发”** 工作负载,
-   该工作负载包含 MSVC 编译器与 Windows SDK)。
-3. 安装完成后**重开终端**,验证:
-   ```powershell
-   rustc --version
-   cargo --version
-   ```
-
-WebView2 Runtime 在 Windows 11 上已预装,无需额外安装。
-
----
+```powershell
+rustc --version
+cargo --version
+node --version
+```
 
 ## 开发运行
 
 ```powershell
-# 1. 安装前端依赖(已执行过可跳过)
+cd windows
 npm install
-
-# 2. 生成应用图标(已生成,如需重做)
-npm run icons
-
-# 3. 一键启动开发环境(同时起 Vite 前端 + Tauri 窗口,带热更新)
 npm run tauri:dev
 ```
 
-首次 `tauri:dev` 会编译 Rust 依赖,需数分钟;之后增量编译很快。
+`npm run dev` 只启动前端页面，无法调用 Tauri 后端命令；完整应用请使用 `npm run tauri:dev`。
 
-> `npm run dev` 只起前端(浏览器里没有后端命令,投放 / 裁剪不可用),
-> 完整应用请用 `npm run tauri:dev`。
+## 测试
 
-### 运行算法单元测试
+Rust 裁剪算法单元测试：
 
 ```powershell
-cd src-tauri
+cd windows/src-tauri
 cargo test
 ```
 
----
-
 ## 打包
 
-默认产出**免安装绿色版** —— 单文件 exe,前端资源已编译进去:
+绿色版单文件 exe：
 
 ```powershell
+cd windows
 npm run tauri:build
 ```
 
-产物:`src-tauri/target/release/TrimShot.exe`。复制到任何位置双击即用,
-运行时只依赖 WebView2(Win10/11 已预装)。
+产物：
 
-如确实需要 MSI / NSIS 安装包:
+```text
+windows/src-tauri/target/release/TrimShot.exe
+```
+
+安装包：
 
 ```powershell
 npm run tauri:build:installer
 ```
 
-会额外产出 `src-tauri/target/release/bundle/{msi,nsis}/`(首次需联网下载 WiX / NSIS)。
+会额外生成 MSI / NSIS 包。首次构建安装包可能需要联网下载对应工具。
 
----
+## 工程结构
 
-## 项目结构
-
-```
+```text
 windows/
-├── index.html              应用外壳骨架
-├── src/                    前端(Vanilla TypeScript)
-│   ├── main.ts             控制器:协调各模块与后端
-│   ├── api.ts              Tauri 命令 / 对话框封装
-│   ├── store.ts            中心状态
-│   ├── types.ts            共享类型
-│   ├── theme.ts            浅 / 深 / 跟随系统主题
-│   ├── util.ts             通用小工具
-│   ├── styles/             设计令牌 + 布局组件样式
-│   └── ui/                 队列 / 编辑器 / 参数面板 / 投放区 / Toast
-├── src-tauri/              后端(Rust)
+├── index.html
+├── src/                         前端 TypeScript
+│   ├── main.ts                  控制器入口
+│   ├── api.ts                   Tauri 命令封装
+│   ├── store.ts                 中心状态
+│   ├── i18n.ts                  中英文文案
+│   ├── theme.ts                 主题切换
+│   ├── styles/                  CSS 设计令牌与布局
+│   └── ui/                      队列、编辑器、设置、提示等 UI 模块
+├── src-tauri/                   Rust / Tauri 后端
 │   ├── src/
-│   │   ├── crop.rs         ★ 裁剪算法核心(纯函数 + 单元测试)
-│   │   ├── image_io.rs     解码 / 降采样 / 编码
-│   │   ├── commands.rs     Tauri 命令
-│   │   └── lib.rs, main.rs 入口与接线
-│   ├── icons/              应用图标
-│   └── tauri.conf.json     Tauri 配置
-└── scripts/gen-icons.mjs   零依赖图标生成器
+│   │   ├── crop.rs              裁剪算法核心与单元测试
+│   │   ├── image_io.rs          解码、降采样、编码
+│   │   ├── commands.rs          Tauri 命令
+│   │   └── lib.rs, main.rs
+│   ├── icons/
+│   └── tauri.conf.json
+└── scripts/
+    ├── bump.mjs                 版本号递增
+    └── gen-icons.mjs            图标生成
 ```
 
----
+## 算法说明
 
-## 裁剪算法说明
+Windows 端算法位于 `src-tauri/src/crop.rs`。它与 Android `core` 模块保持同一语义。
 
-两端(Windows / Android)实现同一套语义,保证同图同参结果一致。
+- 纯色裁剪：四角采样背景色，按容差筛背景，连通域分析取主体。
+- 智能识别：Sobel 边缘检测、3×3 膨胀、连通域分析。
+- 小孤岛、水印、远处角标会被过滤；面积相近的多主体会合并。
+- 裁剪框支持 `padding` 外扩和手动覆盖。
 
-**模式 A(纯色 / 透明留白)**
-1. 四角各取 5×5 采样,量化分桶取众数推断背景色;四角多为透明则判为透明背景。
-2. 逐像素判定:与背景色的切比雪夫距离(归一化 0~100)≤ `fuzz` 即为留白;
-   透明像素始终为留白。
-3. 对内容掩码做 8 连通域标注,取面积最大的连通域作主体;
-   合并面积 ≥ 主体一半的其它连通域(应对多块对等主体,如并排图标 / 多行文字);
-   更小的孤岛(角标、水印、孤立噪点)被自动丢弃,得到内容包围盒。
-4. 按 `padding` 外扩并钳制到图像边界。
+## 版本
 
-**模式 B(智能识别)** — 灰度 Sobel 梯度幅值阈值化得到边缘掩码,
-再做 3×3 形态学膨胀让稀疏边缘连成片,最后复用模式 A 的连通域分析
-(取最大主体 + 合并对等分量),自动丢弃远处的小孤岛。
-适用于背景含渐变 / 轻噪、主体有纹理或细节边缘的场景。
+Windows 版本号维护在：
 
-边界情况:整图皆背景 → 返回“未检测到主体”,界面提示且不崩溃;裁剪框有最小尺寸保护。
+- `windows/package.json`
+- `windows/src-tauri/tauri.conf.json`
 
----
+当前版本：
+
+```text
+0.10.1
+```
+
+递增脚本：
+
+```powershell
+cd windows
+npm run bump:patch
+```
 
 ## 已知限制
 
-- WebP 导出为无损;JPG 导出按所选背景色合成不透明底。
-- 模式 B 在大图(数千万像素)上首次检测约 0.5~1s(debug 构建);
-  release 构建快 5~10×,日常使用无感。
-```
+- WebP 导出为无损。
+- JPG 导出会按用户设置的背景色合成不透明底。
+- 构建 MSI / NSIS 安装包时可能需要额外下载打包工具。
+
+## 著作权与署名
+
+项目概念、产品构想、交互与视觉设计由项目发起人/维护者提出并主导。OpenAI Codex 与 Claude 作为 AI 辅助实现工具参与 Windows 端代码生成、重构、排错和文档整理。除非另有书面约定，项目权利由项目发起人/维护者保留。
+
+## 许可
+
+见根目录 [`../LICENSE`](../LICENSE)：PolyForm Noncommercial License 1.0.0。
