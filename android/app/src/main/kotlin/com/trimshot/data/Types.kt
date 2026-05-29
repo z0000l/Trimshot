@@ -6,6 +6,8 @@ import com.trimshot.core.CropParams
 import com.trimshot.core.CropRect
 import com.trimshot.core.SnapData
 
+private const val DEFAULT_EDGE_INSET = 4
+
 /** 输出格式 —— 与 Windows 端 OutputConfig.format 三选一对齐。 */
 enum class OutputFormat(val mime: String, val ext: String) {
     PNG("image/png", "png"),
@@ -25,7 +27,7 @@ data class OutputConfig(
     val quality: Int = 90,
     val jpgBg: Int = 0xFFFFFFFF.toInt(), // ARGB
     val naming: String = "{name}_trimmed",
-    val deleteOriginal: Boolean = false,
+    val deleteOriginal: Boolean = true,
 )
 
 /**
@@ -41,11 +43,12 @@ data class QueueItem(
     val pixels: IntArray, // ARGB_8888 packed,直接喂给 :core
     val width: Int,
     val height: Int,
-    val params: CropParams = CropParams(),
+    val params: CropParams = CropParams(edgeInset = DEFAULT_EDGE_INSET),
     val rect: CropRect = CropRect(0, 0, width, height),
     val detected: Boolean = false,
     val sampledBg: Int = 0xFFFFFFFF.toInt(),
     val snap: SnapData? = null,
+    val viewportRevision: Int = 0,
     val status: ItemStatus = ItemStatus.PENDING,
     val error: String? = null,
 ) {
@@ -55,7 +58,8 @@ data class QueueItem(
         if (other !is QueueItem) return false
         return id == other.id && status == other.status && rect == other.rect &&
             params == other.params && detected == other.detected &&
-            sampledBg == other.sampledBg && error == other.error && snap === other.snap
+            sampledBg == other.sampledBg && error == other.error &&
+            viewportRevision == other.viewportRevision && snap === other.snap
     }
     override fun hashCode(): Int = id.hashCode() * 31 + status.hashCode()
 }

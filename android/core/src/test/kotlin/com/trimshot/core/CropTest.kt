@@ -125,6 +125,22 @@ class CropTest {
         assertTrue("${cr.width}x${cr.height}", cr.width >= 14 && cr.height >= 14)
     }
 
+    @Test fun `smart edge inset tightens crop rect without changing content rect`() {
+        val w = 100; val h = 100
+        val img = imgWithRect(w, h, WHITE, 30, 30, 40, 40, BLACK)
+        val r = detectCrop(
+            img,
+            w,
+            h,
+            CropParams(fuzz = 12f, padding = 0, edgeInset = 4, mode = CropMode.SMART),
+        )
+        assertTrue(r.detected)
+        assertTrue("x ${r.rect.x} should be inside content ${r.contentRect.x}", r.rect.x > r.contentRect.x)
+        assertTrue("y ${r.rect.y} should be inside content ${r.contentRect.y}", r.rect.y > r.contentRect.y)
+        assertTrue("width ${r.rect.width} should be tighter than ${r.contentRect.width}", r.rect.width < r.contentRect.width)
+        assertTrue("height ${r.rect.height} should be tighter than ${r.contentRect.height}", r.rect.height < r.contentRect.height)
+    }
+
     @Test fun `zero sized image is safe`() {
         val r = detectCrop(IntArray(0), 0, 0, solid(10f, 0))
         assertFalse(r.detected)

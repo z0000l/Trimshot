@@ -3,11 +3,13 @@ package com.trimshot.data
 import android.content.ContentValues
 import android.content.Context
 import android.content.IntentSender
+import android.content.ContentUris
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import com.trimshot.core.CropRect
@@ -23,7 +25,7 @@ import java.io.IOException
  * Android 10 (Q, API 29) 起 MediaStore 提供 IS_PENDING 机制:先写入再发布,
  * 避免半写状态被相册 app 看到。
  *
- * 删除原图(导出后 "移入回收站" 勾选触发):Android 11+ 用
+ * 移入回收站(导出后 "移入回收站" 勾选触发):Android 11+ 用
  * `MediaStore.createTrashRequest` 弹系统授权对话框 —— 由 UI 层启动。
  */
 object Exporter {
@@ -53,6 +55,7 @@ object Exporter {
         val sender: IntentSender? = null,
         val trashed: List<Uri> = emptyList(),
         val pending: List<Uri> = emptyList(),
+        val targetUris: List<Uri> = emptyList(),
         val reason: String? = null,
     )
 
@@ -76,16 +79,18 @@ object Exporter {
             }
             if (trashTargets.isNotEmpty() && trashSources.distinct().size == uris.distinct().size) {
                 val trashAttempt = try {
+                    val pairs = trashSources.zip(trashTargets).distinctBy { it.first }
                     DeleteAttempt(
                         sender = MediaStore.createTrashRequest(
                             context.contentResolver,
-                            trashTargets.distinct(),
+                            pairs.map { it.second },
                             true,
                         ).intentSender,
-                        pending = trashSources.distinct(),
+                        pending = pairs.map { it.first },
+                        targetUris = pairs.map { it.second },
                     )
                 } catch (_: Throwable) {
-                    // 回收站请求不可用时继续走 SAF 直接删除 fallback。
+                    // 回收站请求不可用时尝试 DocumentsProvider 回收站;不做永久删除 fallback。
                     null
                 }
                 if (trashAttempt != null) return trashAttempt
@@ -127,12 +132,58 @@ object Exporter {
         return DeleteAttempt(trashed = trashed)
     }
 
+    fun verifyTrashed(
+        context: Context,
+        sourceUris: List<Uri>,
+        targetUris: List<Uri>,
+    ): List<Uri> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
+        val resolver = context.contentResolver
+        return sourceUris.mapIndexedNotNull { index, source ->
+            val target = targetUris.getOrNull(index) ?: toTrashUri(context, source) ?: return@mapIndexedNotNull null
+            if (isTrashed(resolver, target)) source else null
+        }
+    }
+
+    private fun isTrashed(resolver: android.content.ContentResolver, mediaUri: Uri): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        val extras = Bundle().apply {
+            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
+        }
+        return runCatching {
+            resolver.query(
+                mediaUri,
+                arrayOf(MediaStore.MediaColumns.IS_TRASHED),
+                extras,
+                null,
+            )?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use false
+                cursor.getInt(0) == 1
+            } == true
+        }.getOrDefault(false)
+    }
+
     private fun toTrashUri(context: Context, uri: Uri): Uri? {
         if (isConcreteMediaUri(uri)) return uri
+        mediaDocumentsUri(uri)?.let { return it }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
         return runCatching { MediaStore.getMediaUri(context, uri) }
             .getOrNull()
             ?.takeIf(::isConcreteMediaUri)
+    }
+
+    private fun mediaDocumentsUri(uri: Uri): Uri? {
+        if (uri.authority != "com.android.providers.media.documents") return null
+        val docId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return null
+        val parts = docId.split(':', limit = 2)
+        if (parts.size != 2) return null
+        val id = parts[1].toLongOrNull() ?: return null
+        val collection = when (parts[0]) {
+            "image" -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            "video" -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            else -> return null
+        }
+        return ContentUris.withAppendedId(collection, id)
     }
 
     private fun isConcreteMediaUri(uri: Uri): Boolean {

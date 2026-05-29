@@ -1,5 +1,9 @@
 package com.trimshot
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.os.Bundle
 import android.net.Uri
 import androidx.activity.ComponentActivity
@@ -7,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.material3.SnackbarHostState
@@ -16,15 +21,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalContext
 import com.trimshot.ui.screens.EditScreen
 import com.trimshot.ui.screens.HomeScreen
 import com.trimshot.ui.theme.TrimShotTheme
 import com.trimshot.viewmodel.MainViewModel
 import com.trimshot.viewmodel.UiEvent
-import kotlinx.coroutines.launch
 
 /**
  * 单 Activity + ViewModel + Compose 屏间切换。
@@ -56,7 +60,27 @@ private fun Root(viewModel: MainViewModel) {
     val snapEnabled by viewModel.snapEnabled.collectAsStateWithLifecycle()
 
     val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val finishApp: () -> Unit = { context.findActivity()?.finish() }
+
+    val picker = rememberLauncherForActivityResult(
+        contract = OpenImagesForEdit(),
+    ) { picked ->
+        picked.uris.forEach { uri ->
+            listOf(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            ).forEach { flag ->
+                if (picked.flags and flag != 0) {
+                    runCatching {
+                        context.contentResolver.takePersistableUriPermission(uri, flag)
+                    }
+                }
+            }
+        }
+        if (picked.uris.isNotEmpty()) viewModel.addUris(picked.uris)
+    }
+    val launchPicker = { picker.launch(Unit) }
 
     suspend fun showExportSnackbar(uri: Uri?, message: String) {
         val r = snackbar.showSnackbar(
@@ -83,15 +107,13 @@ private fun Root(viewModel: MainViewModel) {
             val confirmed = result.resultCode == android.app.Activity.RESULT_OK
             viewModel.finishDeleteRequest(
                 uris = pending.sourceUris,
+                targetUris = pending.targetUris,
                 confirmed = confirmed,
+                exportedUri = pending.exportedUri,
+                successMessage = pending.successMessage,
+                fallbackMessage = pending.fallbackMessage,
                 advanceAfter = pending.advanceAfter,
             )
-            scope.launch {
-                showExportSnackbar(
-                    uri = pending.exportedUri,
-                    message = if (confirmed) pending.successMessage else pending.fallbackMessage,
-                )
-            }
         }
         pendingDelete = null
     }
@@ -112,6 +134,7 @@ private fun Root(viewModel: MainViewModel) {
                 is UiEvent.DeleteRequest -> {
                     pendingDelete = PendingDelete(
                         sourceUris = ev.sourceUris,
+                        targetUris = ev.targetUris,
                         exportedUri = ev.exportedUri,
                         successMessage = ev.successMessage,
                         fallbackMessage = ev.fallbackMessage,
@@ -123,17 +146,32 @@ private fun Root(viewModel: MainViewModel) {
         }
     }
 
-    val current = items.getOrNull(currentIndex)
+    val effectiveIndex = when {
+        currentIndex in items.indices -> currentIndex
+        items.isNotEmpty() -> 0
+        else -> -1
+    }
+    LaunchedEffect(items.size, currentIndex, effectiveIndex) {
+        if (effectiveIndex >= 0 && effectiveIndex != currentIndex) {
+            viewModel.selectByIndex(effectiveIndex)
+        }
+    }
+
+    val current = items.getOrNull(effectiveIndex)
     if (current != null) {
         EditScreen(
             item = current,
+            items = items,
+            currentIndex = effectiveIndex,
             output = output,
             snapEnabled = snapEnabled,
             snackbarHost = snackbar,
-            onBack = { viewModel.backToHome() },
-            onParamsChange = { viewModel.updateParams(currentIndex, it) },
-            onRectChange = { viewModel.updateRect(currentIndex, it) },
-            onReDetect = { viewModel.reDetect(currentIndex) },
+            onBack = finishApp,
+            onPickMore = launchPicker,
+            onSelectItem = { idx -> viewModel.selectByIndex(idx) },
+            onParamsChange = { viewModel.updateParams(effectiveIndex, it) },
+            onRectChange = { viewModel.updateRect(effectiveIndex, it) },
+            onReDetect = { viewModel.reDetect(effectiveIndex) },
             onOutputChange = { viewModel.setOutput(it) },
             onDeleteOriginalChange = onDeleteOriginalChange,
             onSnapEnabledChange = { viewModel.setSnapEnabled(it) },
@@ -141,20 +179,57 @@ private fun Root(viewModel: MainViewModel) {
         )
     } else {
         HomeScreen(
-            items = items,
             snackbarHost = snackbar,
-            onPick = { uris -> viewModel.addUris(uris) },
-            onItemClick = { idx -> viewModel.selectByIndex(idx) },
-            onExportAll = { viewModel.exportAll() },
-            onClear = { viewModel.clearAll() },
+            onPick = launchPicker,
         )
     }
 }
 
 private data class PendingDelete(
     val sourceUris: List<Uri>,
+    val targetUris: List<Uri>,
     val exportedUri: Uri?,
     val successMessage: String,
     val fallbackMessage: String,
     val advanceAfter: Boolean,
 )
+
+private data class PickedImages(val uris: List<Uri>, val flags: Int)
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+private class OpenImagesForEdit : ActivityResultContract<Unit, PickedImages>() {
+    override fun createIntent(context: Context, input: Unit): Intent {
+        return Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+            )
+        }
+    }
+
+    override fun parseResult(resultCode: Int, intent: Intent?): PickedImages {
+        if (resultCode != Activity.RESULT_OK || intent == null) {
+            return PickedImages(emptyList(), 0)
+        }
+        val uris = buildList {
+            val clipData = intent.clipData
+            if (clipData != null) {
+                for (i in 0 until clipData.itemCount) {
+                    clipData.getItemAt(i).uri?.let(::add)
+                }
+            } else {
+                intent.data?.let(::add)
+            }
+        }.take(20)
+        return PickedImages(uris, intent.flags)
+    }
+}

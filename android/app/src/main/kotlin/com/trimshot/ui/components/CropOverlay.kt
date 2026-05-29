@@ -9,7 +9,9 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +38,7 @@ import com.trimshot.core.SnapData
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -58,6 +61,8 @@ fun CropOverlay(
     cropRect: CropRect,
     snapData: SnapData? = null,
     snapEnabled: Boolean = true,
+    edgeInset: Int = 0,
+    autoFrameKey: Any? = null,
     onRectChange: (CropRect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -73,6 +78,7 @@ fun CropOverlay(
 
     var scaleUser by remember(bitmap) { mutableFloatStateOf(1f) }
     var offset by remember(bitmap) { mutableStateOf(Offset.Zero) }
+    var lastAutoFrameKey by remember(bitmap) { mutableStateOf<Any?>(null) }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
 
     // 用 rememberUpdatedState 让 pointerInput 块内部读到的 cropRect / onRectChange
@@ -80,7 +86,9 @@ fun CropOverlay(
     val cropRectState = rememberUpdatedState(cropRect)
     val snapDataState = rememberUpdatedState(snapData)
     val snapEnabledState = rememberUpdatedState(snapEnabled)
+    val edgeInsetState = rememberUpdatedState(edgeInset)
     val onRectChangeState = rememberUpdatedState(onRectChange)
+    val accentColor = MaterialTheme.colorScheme.primary
 
     fun transform(): ImageTransform {
         if (canvasSize.width == 0 || canvasSize.height == 0) {
@@ -93,6 +101,33 @@ fun CropOverlay(
         val cx = (canvasSize.width - dw) / 2f + offset.x
         val cy = (canvasSize.height - dh) / 2f + offset.y
         return ImageTransform(s, cx, cy, dw, dh)
+    }
+
+    LaunchedEffect(bitmap, canvasSize, autoFrameKey) {
+        if (canvasSize.width <= 0 || canvasSize.height <= 0) return@LaunchedEffect
+        if (autoFrameKey == null || autoFrameKey == lastAutoFrameKey) return@LaunchedEffect
+        val fit = min(canvasSize.width / imgW, canvasSize.height / imgH)
+        if (fit <= 0f) return@LaunchedEffect
+
+        val cropW = cropRect.width.coerceAtLeast(1).toFloat()
+        val cropH = cropRect.height.coerceAtLeast(1).toFloat()
+        val desiredScale = min(
+            canvasSize.width * INITIAL_CROP_VIEWPORT_FRACTION / cropW,
+            canvasSize.height * INITIAL_CROP_VIEWPORT_FRACTION / cropH,
+        )
+        val nextScaleUser = (desiredScale / fit).coerceIn(1f, MAX_INITIAL_AUTO_ZOOM)
+        val scale = fit * nextScaleUser
+        val baseCx = (canvasSize.width - imgW * scale) / 2f
+        val baseCy = (canvasSize.height - imgH * scale) / 2f
+        val cropCx = (cropRect.x + cropRect.width / 2f) * scale
+        val cropCy = (cropRect.y + cropRect.height / 2f) * scale
+
+        scaleUser = nextScaleUser
+        offset = Offset(
+            x = canvasSize.width / 2f - baseCx - cropCx,
+            y = canvasSize.height / 2f - baseCy - cropCy,
+        )
+        lastAutoFrameKey = autoFrameKey
     }
 
     Box(
@@ -149,6 +184,7 @@ fun CropOverlay(
                                             snap = snapDataState.value,
                                             enabled = snapEnabledState.value,
                                             range = snapRangeScreenPx / t.scale.coerceAtLeast(1e-6f),
+                                            edgeInset = max(0, edgeInsetState.value),
                                         ),
                                     )
                                 )
@@ -198,7 +234,7 @@ fun CropOverlay(
 
             // 红框描边
             drawRect(
-                color = CROP_RED,
+                color = accentColor,
                 topLeft = Offset(rx, ry),
                 size = Size(rw, rh),
                 style = Stroke(width = strokeWidthPx),
@@ -207,7 +243,7 @@ fun CropOverlay(
             // 八手柄(白底 + 红描边圆)
             for (pos in handlePositions(rx, ry, rw, rh)) {
                 drawCircle(color = Color.White, radius = handleRadiusPx, center = pos)
-                drawCircle(color = CROP_RED, radius = handleRadiusPx, center = pos,
+                drawCircle(color = accentColor, radius = handleRadiusPx, center = pos,
                     style = Stroke(width = strokeWidthPx))
             }
         }
@@ -226,7 +262,12 @@ private data class ImageTransform(
 
 private data class FrameRect(val rx: Float, val ry: Float, val rw: Float, val rh: Float)
 
-private data class SnapConfig(val snap: SnapData?, val enabled: Boolean, val range: Float)
+private data class SnapConfig(
+    val snap: SnapData?,
+    val enabled: Boolean,
+    val range: Float,
+    val edgeInset: Int,
+)
 
 private enum class Handle { NW, N, NE, E, SE, S, SW, W, MOVE }
 
@@ -264,6 +305,8 @@ private fun distance(a: Offset, b: Offset): Float {
 }
 
 private const val MIN_SIZE = 8
+private const val INITIAL_CROP_VIEWPORT_FRACTION = 0.72f
+private const val MAX_INITIAL_AUTO_ZOOM = 4f
 
 private fun applyHandle(
     start: CropRect,
@@ -304,6 +347,7 @@ private fun applyHandle(
                     right = right,
                     bottom = bottom,
                     range = snapConfig.range,
+                    edgeInset = snapConfig.edgeInset,
                     horizontal = true,
                 )
                 if (xAdj != null) {
@@ -317,6 +361,7 @@ private fun applyHandle(
                     right = right,
                     bottom = bottom,
                     range = snapConfig.range,
+                    edgeInset = snapConfig.edgeInset,
                     horizontal = false,
                 )
                 if (yAdj != null) {
@@ -325,25 +370,25 @@ private fun applyHandle(
                 }
             }
             Handle.NW -> {
-                left = nearestEdge(snapConfig.snap.rowLeft, left, top, bottom, snapConfig.range)
-                top = nearestEdge(snapConfig.snap.colTop, top, left, right, snapConfig.range)
+                left = nearestEdge(snapConfig.snap.rowLeft, left, top, bottom, snapConfig.range, snapConfig.edgeInset)
+                top = nearestEdge(snapConfig.snap.colTop, top, left, right, snapConfig.range, snapConfig.edgeInset)
             }
-            Handle.N -> top = nearestEdge(snapConfig.snap.colTop, top, left, right, snapConfig.range)
+            Handle.N -> top = nearestEdge(snapConfig.snap.colTop, top, left, right, snapConfig.range, snapConfig.edgeInset)
             Handle.NE -> {
-                right = nearestEdge(snapConfig.snap.rowRight, right, top, bottom, snapConfig.range)
-                top = nearestEdge(snapConfig.snap.colTop, top, left, right, snapConfig.range)
+                right = nearestEdge(snapConfig.snap.rowRight, right, top, bottom, snapConfig.range, -snapConfig.edgeInset)
+                top = nearestEdge(snapConfig.snap.colTop, top, left, right, snapConfig.range, snapConfig.edgeInset)
             }
-            Handle.E -> right = nearestEdge(snapConfig.snap.rowRight, right, top, bottom, snapConfig.range)
+            Handle.E -> right = nearestEdge(snapConfig.snap.rowRight, right, top, bottom, snapConfig.range, -snapConfig.edgeInset)
             Handle.SE -> {
-                right = nearestEdge(snapConfig.snap.rowRight, right, top, bottom, snapConfig.range)
-                bottom = nearestEdge(snapConfig.snap.colBottom, bottom, left, right, snapConfig.range)
+                right = nearestEdge(snapConfig.snap.rowRight, right, top, bottom, snapConfig.range, -snapConfig.edgeInset)
+                bottom = nearestEdge(snapConfig.snap.colBottom, bottom, left, right, snapConfig.range, -snapConfig.edgeInset)
             }
-            Handle.S -> bottom = nearestEdge(snapConfig.snap.colBottom, bottom, left, right, snapConfig.range)
+            Handle.S -> bottom = nearestEdge(snapConfig.snap.colBottom, bottom, left, right, snapConfig.range, -snapConfig.edgeInset)
             Handle.SW -> {
-                left = nearestEdge(snapConfig.snap.rowLeft, left, top, bottom, snapConfig.range)
-                bottom = nearestEdge(snapConfig.snap.colBottom, bottom, left, right, snapConfig.range)
+                left = nearestEdge(snapConfig.snap.rowLeft, left, top, bottom, snapConfig.range, snapConfig.edgeInset)
+                bottom = nearestEdge(snapConfig.snap.colBottom, bottom, left, right, snapConfig.range, -snapConfig.edgeInset)
             }
-            Handle.W -> left = nearestEdge(snapConfig.snap.rowLeft, left, top, bottom, snapConfig.range)
+            Handle.W -> left = nearestEdge(snapConfig.snap.rowLeft, left, top, bottom, snapConfig.range, snapConfig.edgeInset)
         }
     }
 
@@ -381,6 +426,7 @@ private fun nearestMoveAdjustment(
     right: Float,
     bottom: Float,
     range: Float,
+    edgeInset: Int,
     horizontal: Boolean,
 ): Float? {
     var best: Float? = null
@@ -388,20 +434,27 @@ private fun nearestMoveAdjustment(
         if (best == null || abs(candidate) < abs(best!!)) best = candidate
     }
     if (horizontal) {
-        val snappedLeft = nearestEdge(snap.rowLeft, left, top, bottom, range)
+        val snappedLeft = nearestEdge(snap.rowLeft, left, top, bottom, range, edgeInset)
         if (snappedLeft != left) consider(snappedLeft - left)
-        val snappedRight = nearestEdge(snap.rowRight, right, top, bottom, range)
+        val snappedRight = nearestEdge(snap.rowRight, right, top, bottom, range, -edgeInset)
         if (snappedRight != right) consider(snappedRight - right)
     } else {
-        val snappedTop = nearestEdge(snap.colTop, top, left, right, range)
+        val snappedTop = nearestEdge(snap.colTop, top, left, right, range, edgeInset)
         if (snappedTop != top) consider(snappedTop - top)
-        val snappedBottom = nearestEdge(snap.colBottom, bottom, left, right, range)
+        val snappedBottom = nearestEdge(snap.colBottom, bottom, left, right, range, -edgeInset)
         if (snappedBottom != bottom) consider(snappedBottom - bottom)
     }
     return best
 }
 
-private fun nearestEdge(edges: Array<IntArray>, pos: Float, lo: Float, hi: Float, range: Float): Float {
+private fun nearestEdge(
+    edges: Array<IntArray>,
+    pos: Float,
+    lo: Float,
+    hi: Float,
+    range: Float,
+    inset: Int,
+): Float {
     val idxLo = floor(lo).toInt().coerceIn(0, edges.size)
     val idxHi = ceil(hi).toInt().coerceIn(0, edges.size)
     var best = pos
@@ -409,14 +462,13 @@ private fun nearestEdge(edges: Array<IntArray>, pos: Float, lo: Float, hi: Float
     for (i in idxLo until idxHi) {
         val list = edges[i]
         for (edge in list) {
-            val d = abs(pos - edge)
+            val snapped = (edge + inset).toFloat()
+            val d = abs(pos - snapped)
             if (d < bestDist) {
                 bestDist = d
-                best = edge.toFloat()
+                best = snapped
             }
         }
     }
     return best
 }
-
-private val CROP_RED = Color(0xFFFF3B30)

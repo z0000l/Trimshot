@@ -24,12 +24,14 @@ enum class CropMode { SOLID, SMART }
  * 裁剪参数。
  * @param fuzz 容差 0~100,越大越多接近背景色的像素算作留白。
  * @param padding 外扩像素,裁完后向四周保留的边距,>= 0。
+ * @param edgeInset 智能识别/吸附时向内容内侧收紧的像素数,>= 0。设为 0 时保持与 Windows 端基础语义一致。
  * @param bgColor 手动指定背景色(ARGB_8888);null 表示自动采样四角。
  * @param mode 裁剪模式。
  */
 data class CropParams(
     val fuzz: Float = 12f,
     val padding: Int = 0,
+    val edgeInset: Int = 0,
     val bgColor: Int? = null,
     val mode: CropMode = CropMode.SOLID,
 )
@@ -124,9 +126,9 @@ private fun detectSolid(pixels: IntArray, w: Int, h: Int, params: CropParams): C
     val bbox = dominantBbox(mask, w, h)
     val snap = snapData(mask, w, h, bbox)
     return if (bbox != null) {
-        finalize(w, h, true, bbox.minX, bbox.minY, bbox.maxX, bbox.maxY, params.padding, bg, snap)
+        finalize(w, h, true, bbox.minX, bbox.minY, bbox.maxX, bbox.maxY, params.padding, 0, bg, snap)
     } else {
-        finalize(w, h, false, 0, 0, 0, 0, params.padding, bg, snap)
+        finalize(w, h, false, 0, 0, 0, 0, params.padding, 0, bg, snap)
     }
 }
 
@@ -168,9 +170,13 @@ private fun detectSmart(pixels: IntArray, w: Int, h: Int, params: CropParams): C
     val bbox = dominantBbox(mask, w, h)
     val snap = snapData(mask, w, h, bbox)
     return if (bbox != null) {
-        finalize(w, h, true, bbox.minX, bbox.minY, bbox.maxX, bbox.maxY, params.padding, bg, snap)
+        finalize(
+            w, h, true,
+            bbox.minX, bbox.minY, bbox.maxX, bbox.maxY,
+            params.padding, params.edgeInset, bg, snap,
+        )
     } else {
-        finalize(w, h, false, 0, 0, 0, 0, params.padding, bg, snap)
+        finalize(w, h, false, 0, 0, 0, 0, params.padding, params.edgeInset, bg, snap)
     }
 }
 
@@ -185,7 +191,7 @@ private data class Bbox(val minX: Int, val minY: Int, val maxX: Int, val maxY: I
 private fun finalize(
     w: Int, h: Int, found: Boolean,
     minX: Int, minY: Int, maxX: Int, maxY: Int,
-    padding: Int, bg: Int, snap: SnapData,
+    padding: Int, edgeInset: Int, bg: Int, snap: SnapData,
 ): CropResult {
     if (!found) {
         return CropResult(
@@ -197,10 +203,17 @@ private fun finalize(
         )
     }
     val content = CropRect(x = minX, y = minY, width = maxX - minX + 1, height = maxY - minY + 1)
-    val left = (minX - padding).coerceAtLeast(0)
-    val top = (minY - padding).coerceAtLeast(0)
-    val right = (maxX + padding).coerceAtMost(w - 1)
-    val bottom = (maxY + padding).coerceAtMost(h - 1)
+    val inset = edgeInset.coerceAtLeast(0)
+    val insetX = inset.coerceAtMost((maxX - minX).coerceAtLeast(0) / 2)
+    val insetY = inset.coerceAtMost((maxY - minY).coerceAtLeast(0) / 2)
+    val innerLeft = minX + insetX
+    val innerTop = minY + insetY
+    val innerRight = maxX - insetX
+    val innerBottom = maxY - insetY
+    val left = (innerLeft - padding).coerceAtLeast(0)
+    val top = (innerTop - padding).coerceAtLeast(0)
+    val right = (innerRight + padding).coerceAtMost(w - 1)
+    val bottom = (innerBottom + padding).coerceAtMost(h - 1)
     val rect = CropRect(x = left, y = top, width = right - left + 1, height = bottom - top + 1)
     return CropResult(true, rect, content, bg, snap)
 }

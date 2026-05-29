@@ -35,7 +35,7 @@ private const val EXPORT_CONCURRENCY = 4
  * 与 Windows `windows/src/main.ts` 控制器层对应:那边用全局 `store` + `currentItem()`,
  * 这边用 StateFlow + viewModelScope 协程。
  *
- * 注意:M3 阶段加了八手柄、自动跳下一张、删除原图(API 30+);M4 才做批量并发。
+ * 注意:M3 阶段加了八手柄、自动跳下一张、移入回收站(API 30+);M4 才做批量并发。
  */
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -48,7 +48,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _currentIndex = MutableStateFlow(-1)
     val currentIndex: StateFlow<Int> = _currentIndex.asStateFlow()
 
-    private val _output = MutableStateFlow(OutputConfig())
+    private val _output = MutableStateFlow(OutputConfig(deleteOriginal = Exporter.isDeleteSupported))
     val output: StateFlow<OutputConfig> = _output.asStateFlow()
 
     private val _snapEnabled = MutableStateFlow(true)
@@ -138,6 +138,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     detected = result.detected,
                     sampledBg = result.bgColor,
                     snap = result.snap,
+                    viewportRevision = it.viewportRevision + 1,
                     status = if (result.detected) ItemStatus.READY else ItemStatus.ERROR,
                     error = if (result.detected) null else "未检测到主体",
                 )
@@ -283,6 +284,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 detected = result.detected,
                 sampledBg = result.bgColor,
                 snap = result.snap,
+                viewportRevision = it.viewportRevision + 1,
                 status = if (result.detected) ItemStatus.EXPORTING else ItemStatus.ERROR,
                 error = if (result.detected) null else "未检测到主体",
             )
@@ -315,6 +317,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 UiEvent.DeleteRequest(
                     sender = sender,
                     sourceUris = pending,
+                    targetUris = attempt.targetUris,
                     exportedUri = viewUri,
                     successMessage = exportMessage(successes.size, deleted = willDeleteAll),
                     fallbackMessage = exportMessage(successes.size, deleted = trashedSources.containsAll(sourceUris)),
@@ -333,8 +336,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun exportMessage(count: Int, deleted: Boolean): String {
-        val base = if (count <= 1) "✅ 导出成功" else "✅ 导出成功 $count 张"
-        return if (deleted) "${base}并删除原图" else base
+        val base = if (count <= 1) "导出成功" else "导出成功 $count 张"
+        return if (deleted) "${base}，原图已移入回收站" else base
     }
 
     /** 系统删除对话框用户确认后,本地把对应 item 也从队列移除。 */
@@ -343,11 +346,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (idx >= 0) removeAt(idx)
     }
 
-    fun finishDeleteRequest(uris: List<Uri>, confirmed: Boolean, advanceAfter: Boolean) {
-        if (confirmed) {
-            uris.forEach { confirmDeleted(it) }
+    fun finishDeleteRequest(
+        uris: List<Uri>,
+        targetUris: List<Uri>,
+        confirmed: Boolean,
+        exportedUri: Uri?,
+        successMessage: String,
+        fallbackMessage: String,
+        advanceAfter: Boolean,
+    ) {
+        viewModelScope.launch {
+            if (!confirmed) {
+                _events.emit(UiEvent.Exported(exportedUri, fallbackMessage))
+                if (advanceAfter) advanceToNextPending()
+                return@launch
+            }
+
+            val verified = withContext(Dispatchers.IO) {
+                Exporter.verifyTrashed(getApplication(), uris, targetUris)
+            }.toSet()
+            verified.forEach { confirmDeleted(it) }
+
+            val allVerified = verified.containsAll(uris)
+            _events.emit(UiEvent.Exported(exportedUri, if (allVerified) successMessage else fallbackMessage))
+            if (!allVerified) {
+                _events.emit(UiEvent.Toast("系统未确认原图已进入回收站"))
+            }
+            if (advanceAfter) advanceToNextPending()
         }
-        if (advanceAfter) advanceToNextPending()
     }
 
     private fun advanceToNextPending() {
@@ -373,10 +399,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 sealed class UiEvent {
     data class Toast(val message: String) : UiEvent()
     data class Exported(val uri: Uri?, val message: String) : UiEvent()
-    /** 请求 Activity 启动系统授权对话框删除原图。 */
+    /** 请求 Activity 启动系统授权对话框把原图移入回收站。 */
     data class DeleteRequest(
         val sender: IntentSender,
         val sourceUris: List<Uri>,
+        val targetUris: List<Uri>,
         val exportedUri: Uri?,
         val successMessage: String,
         val fallbackMessage: String,
