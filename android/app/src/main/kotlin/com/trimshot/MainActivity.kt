@@ -14,6 +14,7 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
@@ -21,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.platform.LocalContext
@@ -47,13 +49,25 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            TrimShotTheme { Root(viewModel) }
+            val systemDark = isSystemInDarkTheme()
+            var darkTheme by rememberSaveable { mutableStateOf(systemDark) }
+            TrimShotTheme(darkTheme = darkTheme) {
+                Root(
+                    viewModel = viewModel,
+                    darkTheme = darkTheme,
+                    onToggleTheme = { darkTheme = !darkTheme },
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun Root(viewModel: MainViewModel) {
+private fun Root(
+    viewModel: MainViewModel,
+    darkTheme: Boolean,
+    onToggleTheme: () -> Unit,
+) {
     val items by viewModel.items.collectAsStateWithLifecycle()
     val currentIndex by viewModel.currentIndex.collectAsStateWithLifecycle()
     val output by viewModel.output.collectAsStateWithLifecycle()
@@ -166,8 +180,10 @@ private fun Root(viewModel: MainViewModel) {
             output = output,
             snapEnabled = snapEnabled,
             snackbarHost = snackbar,
+            darkTheme = darkTheme,
             onBack = finishApp,
             onPickMore = launchPicker,
+            onToggleTheme = onToggleTheme,
             onSelectItem = { idx -> viewModel.selectByIndex(idx) },
             onParamsChange = { viewModel.updateParams(effectiveIndex, it) },
             onRectChange = { viewModel.updateRect(effectiveIndex, it) },
@@ -180,7 +196,9 @@ private fun Root(viewModel: MainViewModel) {
     } else {
         HomeScreen(
             snackbarHost = snackbar,
+            darkTheme = darkTheme,
             onPick = launchPicker,
+            onToggleTheme = onToggleTheme,
         )
     }
 }

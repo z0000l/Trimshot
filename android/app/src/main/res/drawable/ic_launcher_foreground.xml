@@ -2,8 +2,8 @@
 <!--
   应用图标前景 —— 与 Windows 端 src-tauri/icons/icon.ico 同款:
     两个 L 形裁剪角 ┏ ┛(暗示"裁剪 / 取景"),由 gen-icons.mjs 定义。
-  参数:viewport 108(Android Adaptive Icon 标准),归一化 inset=0.28,
-        t=0.092,arm=0.24 → inset=30, t=10, arm=26, e=78。
+  参数:viewport 108(Android Adaptive Icon 标准),归一化 inset=0.325,
+        t≈0.06,arm≈0.19 → inset≈35, stroke≈7, arm≈20。
   背景由 @color/ic_launcher_background 提供(靛蓝 #4C6FFF)。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -11,14 +11,18 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 左上 ┏:水平短臂 + 垂直短臂 -->
-    <path android:fillColor="#FFFFFFFF"
-        android:pathData="M30,30 L56,30 L56,40 L30,40 Z" />
-    <path android:fillColor="#FFFFFFFF"
-        android:pathData="M30,30 L40,30 L40,56 L30,56 Z" />
-    <!-- 右下 ┛:水平短臂 + 垂直短臂 -->
-    <path android:fillColor="#FFFFFFFF"
-        android:pathData="M52,68 L78,68 L78,78 L52,78 Z" />
-    <path android:fillColor="#FFFFFFFF"
-        android:pathData="M68,52 L78,52 L78,78 L68,78 Z" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M56,35 L35,35 L35,56"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M52,73 L73,73 L73,52"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
 </vector>

@@ -16,6 +16,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Icon
@@ -32,7 +33,9 @@ import com.trimshot.ui.theme.BrandLogo
 @Composable
 fun HomeScreen(
     snackbarHost: SnackbarHostState,
+    darkTheme: Boolean,
     onPick: () -> Unit,
+    onToggleTheme: () -> Unit,
 ) {
     Scaffold(
         topBar = {
@@ -46,6 +49,11 @@ fun HomeScreen(
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp,
                     )
+                },
+                actions = {
+                    TextButton(onClick = onToggleTheme) {
+                        Text(if (darkTheme) "明亮" else "深色")
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,

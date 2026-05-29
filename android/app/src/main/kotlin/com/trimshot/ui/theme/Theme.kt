@@ -28,12 +28,12 @@ private val DarkColors = darkColorScheme(
 /**
  * 全局主题。
  *
- * @param dynamicColor Android 12+ 走系统取色(Material You);老系统回落到自定义靛蓝。
+ * @param dynamicColor Android 12+ 可走系统取色;默认关闭以保持品牌蓝稳定。
  */
 @Composable
 fun TrimShotTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = when {
